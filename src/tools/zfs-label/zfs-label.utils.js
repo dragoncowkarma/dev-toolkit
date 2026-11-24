@@ -80,8 +80,11 @@ export function parseLabel(bytes) {
   }
   const fields = Object.fromEntries(FIELDS.map((key) => [key,
     key === 'ashift' ? findAshift(nvlist) : nvlist[key]]));
+  // OpenZFS bounds the uberblock shift between 10 and 13, inclusive.
+  const ashift = Number(fields.ashift ?? 10);
+  const slotSize = 2 ** Math.min(13, Math.max(10, ashift));
   let uberblock = null;
-  for (let offset = NV_END; offset + 40 <= LABEL_SIZE; offset += 8) {
+  for (let offset = NV_END; offset + 40 <= LABEL_SIZE; offset += slotSize) {
     for (const little of [true, false]) {
       if (view.getBigUint64(offset, little) !== MAGIC) continue;
       const txg = view.getBigUint64(offset + 16, little);

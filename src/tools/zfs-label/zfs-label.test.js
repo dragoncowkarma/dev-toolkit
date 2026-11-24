@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseHex, parseLabel, readLabelFile } from './zfs-label.utils.js';
 
-function label(little = true) {
+function label(little = true, ashift = 12n) {
   const bytes = new Uint8Array(256 * 1024);
   const view = new DataView(bytes.buffer);
   bytes[16384] = 1;
@@ -32,9 +32,10 @@ function label(little = true) {
   }
   pair('name', 'tank');
   for (const [key, value] of Object.entries({
-    version: 5000n, state: 0n, txg: 42n, pool_guid: 9007199254740993n, guid: 2n, ashift: 12n,
+    version: 5000n, state: 0n, txg: 42n, pool_guid: 9007199254740993n, guid: 2n, ashift,
   })) pair(key, value);
-  for (const [pos, txg] of [[131072, 8n], [132096, 12n]]) {
+  const slotSize = 2 ** Math.min(13, Math.max(10, Number(ashift)));
+  for (const [pos, txg] of [[131072, 8n], [131072 + slotSize, 12n]]) {
     view.setBigUint64(pos, 0xbab10cn, little);
     view.setBigUint64(pos + 8, 5000n, little);
     view.setBigUint64(pos + 16, txg, little);
@@ -54,6 +55,16 @@ describe('ZFS label parser', () => {
     expect(result.uberblock).toEqual({
       version: '5000', txg: '12', guid_sum: '99', timestamp: '123',
     });
+  });
+  it.each([true, false])('ignores payload magic with little endian %s', (little) => {
+    const bytes = label(little);
+    const view = new DataView(bytes.buffer);
+    view.setBigUint64(131072 + 1024, 0xbab10cn, little);
+    view.setBigUint64(131072 + 1024 + 16, 999n, little);
+    expect(parseLabel(bytes).uberblock.txg).toBe('12');
+  });
+  it.each([9n, 14n])('uses the bounded slot size for ashift %s', (ashift) => {
+    expect(parseLabel(label(true, ashift)).uberblock.txg).toBe('12');
   });
   it('reports no valid uberblock when the ring has wrong magic', () => {
     const bytes = label();
