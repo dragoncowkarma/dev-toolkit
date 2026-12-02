@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from 'vitest';
+import { parseSaturnHeader, readSaturnHeader } from './saturn.utils.js';
+
+function fixture(size = 2048, offset = 0) {
+  const bytes = new Uint8Array(size);
+  bytes.fill(0x20, offset, offset + 256);
+  const write = (at, value) => {
+    [...value].forEach((character, index) => {
+      bytes[offset + at + index] = character.charCodeAt(0);
+    });
+  };
+  write(0, 'SEGA SEGASATURN ');
+  write(0x10, 'SEGA');
+  write(0x20, 'T-12345');
+  write(0x2a, 'V1.000');
+  write(0x30, '19961122');
+  write(0x38, 'CD-1/1');
+  write(0x40, 'JUE');
+  write(0x50, 'JM');
+  write(0x60, 'SATURN GAME');
+  if (offset) bytes.set([0, ...Array(10).fill(255), 0], 0);
+  return bytes;
+}
+
+describe('Saturn header', () => {
+  it('reads fields from a cooked image without reading beyond the header', async () => {
+    const file = new File([fixture()], 'cooked.iso');
+    const slice = vi.spyOn(file, 'slice');
+    const result = await readSaturnHeader(file);
+    expect(slice.mock.calls).toEqual([[0, 16], [0, 256]]);
+    expect(result).toMatchObject({
+      magic: 'SEGA SEGASATURN', maker: 'SEGA', product: 'T-12345', version: 'V1.000',
+      date: '19961122', device: 'CD-1/1', title: 'SATURN GAME',
+      area: 'J (Japan), U (North America), E (Europe)',
+      peripherals: 'J (Control pad), M (Mouse)',
+    });
+  });
+
+  it('reads the user data of a raw sector', async () => {
+    const file = new File([fixture(2352, 16)], 'raw.bin');
+    const slice = vi.spyOn(file, 'slice');
+    expect((await readSaturnHeader(file)).title).toBe('SATURN GAME');
+    expect(slice.mock.calls).toEqual([[0, 16], [16, 272]]);
+  });
+
+  it('reports invalid magic, codes, and non-ASCII text', () => {
+    const bytes = fixture();
+    bytes[15] = 0;
+    bytes[0x40] = 0x5a;
+    bytes[0x50] = 0x5a;
+    bytes[0x60] = 0x80;
+    const result = parseSaturnHeader(bytes);
+    expect(result.magic).toBe('Unknown');
+    expect(result.area).toContain('Z (Unknown)');
+    expect(result.peripherals).toContain('Z (Unknown)');
+    expect(result.title).toBe('Unknown');
+  });
+
+  it('decodes every area and trims mixed space and NUL padding', () => {
+    const bytes = fixture();
+    bytes.set(new TextEncoder().encode('JTUBKAEL'), 0x40);
+    bytes[0x14] = 0;
+    bytes[0x15] = 0x20;
+    const result = parseSaturnHeader(bytes);
+    expect(result.maker).toBe('SEGA');
+    expect(result.area).toBe([
+      'J (Japan)', 'T (Asia NTSC)', 'U (North America)',
+      'B (Central and South America NTSC)', 'K (Korea)', 'A (Asia PAL)',
+      'E (Europe)', 'L (Central and South America PAL)',
+    ].join(', '));
+  });
+
+  it('rejects empty and short input, including truncated raw headers', async () => {
+    await expect(readSaturnHeader(new File([], 'empty'))).rejects.toThrow(/empty/i);
+    await expect(readSaturnHeader(new File([new Uint8Array(255)], 'short')))
+      .rejects.toThrow(/256/);
+    const raw = fixture(260, 16);
+    await expect(readSaturnHeader(new File([raw], 'short.raw'))).rejects.toThrow(/256/);
+  });
+});
