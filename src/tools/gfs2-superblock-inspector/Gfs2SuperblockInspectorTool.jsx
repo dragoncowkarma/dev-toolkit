@@ -32,7 +32,7 @@ export default function Gfs2SuperblockInspectorTool() {
     ['Metadata format', result.metadataFormat],
     ['Filesystem format', result.format],
     ['Multihost format', result.multiformat],
-    ['Block size', `${result.blockSize} bytes`],
+    ['Block size', `${result.blockSize} bytes`, result.warnings.blockSize],
     ['Block size shift', result.blockSizeShift],
     ['Master directory inode number', result.master.formal.toString()],
     ['Master directory block address', result.master.address.toString()],
@@ -54,8 +54,14 @@ export default function Gfs2SuperblockInspectorTool() {
       {error && <p role="alert">{error}</p>}
       {rows && (
         <dl className="gfs2-results">
-          {rows.map(([label, value]) => (
-            <div key={label}><dt>{label}</dt><dd>{value === '' ? '—' : value}</dd></div>
+          {rows.map(([label, value, warning]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                {value === '' ? '—' : value}
+                {warning && <p className="gfs2-warning">Warning: {warning}</p>}
+              </dd>
+            </div>
           ))}
         </dl>
       )}

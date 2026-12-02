@@ -20,12 +20,21 @@ export function parseSuperblock(buffer) {
   });
   const hex = Array.from(new Uint8Array(buffer, 256, 16), (byte) =>
     byte.toString(16).padStart(2, '0')).join('');
+  const blockSize = view.getUint32(36);
+  const blockSizeShift = view.getUint32(40);
+  const warnings = {};
+  if (blockSize < 512 || blockSize > 65536 || !Number.isInteger(Math.log2(blockSize)) ||
+      blockSize !== 2 ** blockSizeShift) {
+    warnings.blockSize = 'Inconsistent block size: expected a power of two from 512 to ' +
+      '65536 bytes matching 2 raised to the block size shift.';
+  }
   return {
     metadataFormat: view.getUint32(16),
     format: view.getUint32(24),
     multiformat: view.getUint32(28),
-    blockSize: view.getUint32(36),
-    blockSizeShift: view.getUint32(40),
+    blockSize,
+    blockSizeShift,
+    warnings,
     master: inodeAt(48),
     root: inodeAt(80),
     lockProtocol: stringAt(96),
