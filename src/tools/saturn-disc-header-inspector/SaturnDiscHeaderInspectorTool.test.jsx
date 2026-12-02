@@ -1,0 +1,22 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import SaturnDiscHeaderInspectorTool from './SaturnDiscHeaderInspectorTool.jsx';
+
+afterEach(cleanup);
+
+describe('Saturn disc header inspector', () => {
+  it('shows a local header as a description list and reports empty files', async () => {
+    render(<SaturnDiscHeaderInspectorTool />);
+    const bytes = new Uint8Array(256).fill(0x20);
+    bytes.set(new TextEncoder().encode('SEGA SEGASATURN '));
+    bytes.set(new TextEncoder().encode('MY GAME'), 0x60);
+    const input = screen.getByLabelText('Select file');
+    fireEvent.change(input, { target: { files: [new File([bytes], 'game.bin')] } });
+    expect(await screen.findByText('MY GAME')).toBeInTheDocument();
+    expect(screen.getByText('Game title').closest('dl')).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { files: [new File([], 'empty.bin')] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/empty/i);
+    expect(screen.queryByText('MY GAME')).not.toBeInTheDocument();
+  });
+});

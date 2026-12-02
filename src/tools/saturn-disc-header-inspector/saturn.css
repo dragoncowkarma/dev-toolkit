@@ -1,0 +1,45 @@
+.saturn-tool {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 1.25rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.saturn-tool input {
+  color: var(--color-text);
+  font: inherit;
+}
+
+.saturn-results {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.saturn-results div + div {
+  border-top: 1px solid var(--color-border);
+}
+
+.saturn-results div {
+  padding: 0.5rem 0;
+}
+
+.saturn-results dt {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.saturn-results dd {
+  overflow-wrap: anywhere;
+}
+
+.saturn-error {
+  color: var(--color-error-light);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+}
