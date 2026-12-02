@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCopyFeedback } from '../../hooks/useCopyFeedback.js';
 import { createSampleRom, inspectRom } from './wonderswan.utils.js';
 import './wonderswan.css';
@@ -12,6 +12,8 @@ export default function WonderSwanRomHeaderInspectorTool() {
   const [copied, showCopied, dismissCopied] = useCopyFeedback({ initialValue: false });
   const request = useRef(0);
   const input = useRef(null);
+
+  useEffect(() => () => { request.current += 1; }, []);
 
   async function load(file) {
     if (!file) return;

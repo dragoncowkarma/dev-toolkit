@@ -18,7 +18,8 @@ describe('WonderSwan footer inspector', () => {
     expect(result.diagnostics).toEqual([]);
     expect(Object.fromEntries(result.fields)).toMatchObject({
       'Developer ID': '0x01', Color: 'Color', 'Save type': 'EEPROM, 128 bytes',
-      Orientation: 'Vertical', 'ROM bus width': '16-bit', 'RTC flag': 'Not set', Mapper: '2003',
+      Orientation: 'Vertical', 'ROM bus width': '8-bit', 'ROM speed': '1 cycle',
+      'RTC flag': 'Set', Mapper: '2003',
       Checksum: '0x010E (calculated 0x010E)',
     });
     expect(slice.mock.calls[0]).toEqual([bytes.length - 16, bytes.length]);
@@ -28,10 +29,23 @@ describe('WonderSwan footer inspector', () => {
   it('reads the RTC flag from the byte after the configuration flags', async () => {
     const bytes = new Uint8Array(128 * 1024);
     bytes[bytes.length - 16] = 0xea;
+    bytes[bytes.length - 3] = 1;
+    bytes[bytes.length - 2] = 0xeb;
+    const result = await inspectRom(fileFrom(bytes));
+    expect(Object.fromEntries(result.fields)['RTC flag']).toBe('Set');
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('decodes cleared configuration bits and ignores RTC bit 1', async () => {
+    const bytes = new Uint8Array(128 * 1024);
+    bytes[bytes.length - 16] = 0xea;
     bytes[bytes.length - 3] = 2;
     bytes[bytes.length - 2] = 0xec;
     const result = await inspectRom(fileFrom(bytes));
-    expect(Object.fromEntries(result.fields)['RTC flag']).toBe('Set');
+    expect(Object.fromEntries(result.fields)).toMatchObject({
+      'ROM bus width': '16-bit', 'ROM speed': '3 cycles (extra wait states)',
+      'RTC flag': 'Not set',
+    });
     expect(result.diagnostics).toEqual([]);
   });
 

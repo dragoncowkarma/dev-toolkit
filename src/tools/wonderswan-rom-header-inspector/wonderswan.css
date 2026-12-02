@@ -6,7 +6,8 @@
   border-radius: var(--radius); color: var(--color-text); background: var(--color-surface);
   cursor: pointer; }
 .ws-actions button:disabled { opacity: .5; cursor: not-allowed; }
-.ws-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .5rem; }
+.ws-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: .5rem; }
 .ws-card { display: flex; flex-direction: column; gap: .4rem; overflow-wrap: anywhere; }
 .ws-table { overflow-x: auto; }
 .ws-table table { border-collapse: collapse; }

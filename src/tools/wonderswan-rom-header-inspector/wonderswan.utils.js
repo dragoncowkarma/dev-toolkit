@@ -46,11 +46,11 @@ export async function inspectRom(file, isCancelled = () => false) {
     ['ROM size', romKiB === undefined ? `Unknown (${hex(footer[10])})` : `${romKiB} KiB`],
     ['Save type', save ?? `Unknown (${hex(footer[11])})`],
     ['Orientation', footer[12] & 1 ? 'Vertical' : 'Horizontal'],
-    ['ROM bus width', footer[12] & 4 ? '16-bit' : '8-bit'],
-    ['ROM speed', footer[12] & 8 ? 'Slow (extra wait state)' : 'Normal'],
+    ['ROM bus width', footer[12] & 4 ? '8-bit' : '16-bit'],
+    ['ROM speed', footer[12] & 8 ? '1 cycle' : '3 cycles (extra wait states)'],
     ['Mapper', (footer[13] & 15) === 0 ? '2001' : (footer[13] & 15) === 1 ? '2003' :
       `Unknown (${hex(footer[13] & 15)})`],
-    ['RTC flag', footer[13] & 0x02 ? 'Set' : 'Not set'],
+    ['RTC flag', footer[13] & 0x01 ? 'Set' : 'Not set'],
     ['Checksum', `${hex(stored, 4)} (calculated ${hex(checksum, 4)})`],
   ];
   return { footer: Array.from(footer), fields, diagnostics };
