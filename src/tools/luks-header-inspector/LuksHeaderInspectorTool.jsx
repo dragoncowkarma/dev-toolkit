@@ -1,80 +1,81 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parseLuksHeader } from './luks.utils.js';
 import './luks.css';
 
-/** Render a local-only LUKS header inspector. */
-export default function LuksHeaderInspectorTool() {
-  const [result, setResult] = useState(null);
+/** Render the local LUKS header inspector. */
+export default function LuksHeaderInspector() {
+  const [header, setHeader] = useState(null);
   const [error, setError] = useState('');
-  const [name, setName] = useState('');
-  const request = useRef(0);
-  const input = useRef(null);
+  const [fileName, setFileName] = useState('');
+  const inputRef = useRef(null);
+  const requestRef = useRef(0);
 
-  async function inspect(file) {
-    if (!file) return;
-    const current = ++request.current;
-    setResult(null);
-    setError('');
-    setName(file.name);
-    try {
-      const buffer = await file.slice(0, 4096).arrayBuffer();
-      if (request.current !== current) return;
-      setResult(parseLuksHeader(buffer));
-    } catch (err) {
-      if (request.current !== current) return;
-      setError(err.message || 'Could not read the file.');
-    }
-  }
+  useEffect(() => () => { requestRef.current += 1; }, []);
 
   function clear() {
-    request.current += 1;
-    setResult(null);
+    requestRef.current += 1;
+    setHeader(null);
     setError('');
-    setName('');
-    if (input.current) input.current.value = '';
+    setFileName('');
+    if (inputRef.current) inputRef.current.value = '';
   }
 
+  function selectFile(event) {
+    const request = ++requestRef.current;
+    const file = event.target.files?.[0];
+    setHeader(null);
+    setError('');
+    setFileName(file?.name || '');
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (request !== requestRef.current) return;
+      try {
+        const result = parseLuksHeader(reader.result);
+        if (result.version === 2 && result.headerSize > BigInt(file.size)) {
+          throw new Error('LUKS2 header is truncated.');
+        }
+        setHeader(result);
+      } catch (err) {
+        setError(err.message);
+      }
+    };
+    reader.onerror = () => {
+      if (request === requestRef.current) setError('Unable to read the selected file.');
+    };
+    reader.readAsArrayBuffer(file.slice(0, 4096));
+  }
+
+  const fields = header && (header.version === 1 ? [
+    ['Cipher name', header.cipherName], ['Cipher mode', header.cipherMode],
+    ['Hash specification', header.hashSpec],
+    ['Payload offset (512-byte sectors)', header.payloadOffset],
+    ['Key bytes', header.keyBytes], ['UUID', header.uuid],
+    ...header.slots.map((slot, index) => [`Key slot ${index}`, slot]),
+  ] : [
+    ['Header size (bytes)', header.headerSize], ['Sequence ID', header.sequenceId],
+    ['Label', header.label], ['Checksum algorithm', header.checksumAlgorithm],
+    ['UUID', header.uuid], ['JSON area length (bytes)', header.jsonLength],
+  ]);
+
   return (
-    <section className="luks-tool" aria-label="LUKS Header Inspector">
-      <p>Inspect a LUKS volume header locally. Files are never uploaded.</p>
-      <div
-        className="luks-drop"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          inspect(event.dataTransfer.files?.[0]);
-        }}
-      >
-        <label htmlFor="luks-file">Choose a file or drop it here</label>
-        <input
-          id="luks-file"
-          ref={input}
-          type="file"
-          onChange={(event) => inspect(event.target.files?.[0])}
-        />
+    <section className="luks-inspector" aria-label="LUKS Header Inspector">
+      <p>Choose a LUKS volume or header file. Data stays in your browser.</p>
+      <div className="luks-actions">
+        <label htmlFor="luks-file">Select file</label>
+        <input id="luks-file" ref={inputRef} type="file" onChange={selectFile} />
         <button type="button" onClick={clear}>Clear</button>
       </div>
-      {name && <p>File: {name}</p>}
+      {fileName && <p>File: {fileName}</p>}
       {error && <p className="luks-error" role="alert">{error}</p>}
-      {result && (
-        <div>
-          <h2>LUKS{result.version} header</h2>
-          <dl className="luks-fields">
-            {Object.entries(result.fields).map(([label, value]) => (
+      {header && (
+        <div className="luks-results">
+          <h2>LUKS{header.version} header</h2>
+          <dl>
+            {fields.map(([label, value]) => (
               <div key={label}><dt>{label}</dt><dd>{String(value) || '—'}</dd></div>
             ))}
           </dl>
-          {result.slots && (
-            <div>
-              <h3>Key slots</h3>
-              {result.slots.map((slot, index) => (
-                <p key={index}>
-                  Slot {index}: Active flag 0x{slot.active.toString(16).padStart(8, '0')};{' '}
-                  iterations {slot.iterations}; stripes {slot.stripes}
-                </p>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </section>

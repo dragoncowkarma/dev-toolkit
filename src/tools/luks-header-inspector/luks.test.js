@@ -3,8 +3,7 @@ import { parseLuksHeader } from './luks.utils.js';
 
 function header(version, size = version === 1 ? 592 : 4096) {
   const buffer = new ArrayBuffer(size);
-  const bytes = new Uint8Array(buffer);
-  bytes.set([0x4c, 0x55, 0x4b, 0x53, 0xba, 0xbe]);
+  new Uint8Array(buffer).set([0x4c, 0x55, 0x4b, 0x53, 0xba, 0xbe]);
   new DataView(buffer).setUint16(6, version);
   return buffer;
 }
@@ -14,7 +13,7 @@ function writeText(buffer, offset, text) {
 }
 
 describe('LUKS header parser', () => {
-  it('parses LUKS1 metadata and all key slots', () => {
+  it('decodes a LUKS1 header and all eight slot states', () => {
     const buffer = header(1);
     const view = new DataView(buffer);
     writeText(buffer, 8, 'aes');
@@ -23,47 +22,35 @@ describe('LUKS header parser', () => {
     writeText(buffer, 168, 'uuid-1');
     view.setUint32(104, 4096);
     view.setUint32(108, 64);
-    view.setUint32(208 + 7 * 48, 0x00ac71f3);
-    view.setUint32(212 + 7 * 48, 1234);
-    view.setUint32(252 + 7 * 48, 4000);
-    const result = parseLuksHeader(buffer);
-    expect(result.fields).toEqual({
-      'Cipher name': 'aes', 'Cipher mode': 'xts-plain64', 'Hash spec': 'sha256',
-      'Payload offset (sectors)': 4096, 'Key bytes': 64, UUID: 'uuid-1',
+    for (let i = 0; i < 8; i += 1) view.setUint32(208 + i * 48, 0xdead);
+    view.setUint32(208, 0x00ac71f3);
+    expect(parseLuksHeader(buffer)).toEqual({
+      version: 1, cipherName: 'aes', cipherMode: 'xts-plain64', hashSpec: 'sha256',
+      payloadOffset: 4096, keyBytes: 64, uuid: 'uuid-1',
+      slots: ['Active', ...Array(7).fill('Disabled')],
     });
-    expect(result.slots).toHaveLength(8);
-    expect(result.slots[7]).toEqual({ active: 0x00ac71f3, iterations: 1234, stripes: 4000 });
   });
 
-  it('parses LUKS2 binary fields and retains 64-bit precision', () => {
+  it('decodes LUKS2 fields without losing 64-bit precision', () => {
     const buffer = header(2);
     const view = new DataView(buffer);
     view.setBigUint64(8, 16384n);
     view.setBigUint64(16, 9007199254740993n);
-    view.setBigUint64(256, 4096n);
     writeText(buffer, 24, 'label');
     writeText(buffer, 72, 'sha256');
     writeText(buffer, 168, 'uuid-2');
-    writeText(buffer, 208, 'subsystem');
-    view.setUint8(104, 0xab);
-    view.setUint8(448, 0xcd);
-    const { fields } = parseLuksHeader(buffer);
-    expect(fields['Header size (bytes)']).toBe('16384');
-    expect(fields['Sequence ID']).toBe('9007199254740993');
-    expect(fields['Header offset (bytes)']).toBe('4096');
-    expect(fields.Label).toBe('label');
-    expect(fields['Checksum algorithm']).toBe('sha256');
-    expect(fields.UUID).toBe('uuid-2');
-    expect(fields.Subsystem).toBe('subsystem');
-    expect(fields.Salt).toBe('ab' + '00'.repeat(63));
-    expect(fields['Checksum (not verified)']).toBe('cd' + '00'.repeat(63));
+    expect(parseLuksHeader(buffer)).toEqual({
+      version: 2, headerSize: 16384n, sequenceId: 9007199254740993n,
+      label: 'label', checksumAlgorithm: 'sha256', uuid: 'uuid-2', jsonLength: 12288n,
+    });
   });
 
-  it('rejects invalid magic, unknown versions, and truncated headers', () => {
-    expect(() => parseLuksHeader(new ArrayBuffer(8))).toThrow('magic');
-    expect(() => parseLuksHeader(header(3))).toThrow('Unsupported LUKS version');
-    expect(() => parseLuksHeader(new ArrayBuffer(7))).toThrow('Truncated');
-    expect(() => parseLuksHeader(header(1, 591))).toThrow('Truncated LUKS1');
-    expect(() => parseLuksHeader(header(2, 4095))).toThrow('Truncated LUKS2');
+  it('rejects bad magic, unsupported versions and truncated headers', () => {
+    expect(() => parseLuksHeader(new ArrayBuffer(8))).toThrow(/magic/i);
+    expect(() => parseLuksHeader(header(3))).toThrow(/unsupported/i);
+    expect(() => parseLuksHeader(new ArrayBuffer(7))).toThrow(/short/i);
+    expect(() => parseLuksHeader(header(1, 591))).toThrow(/truncated/i);
+    expect(() => parseLuksHeader(header(2, 4095))).toThrow(/truncated/i);
+    expect(() => parseLuksHeader(header(2))).toThrow(/header size/i);
   });
 });
