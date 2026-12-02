@@ -55,6 +55,19 @@ export default function C64D64InspectorTool() {
             ))}</tbody>
           </table></div>
         </details>
+        {result.hasErrorBytes && <>
+          <h2>Sector errors</h2>
+          <p>Bad sectors: {result.badSectors.length}</p>
+          {result.badSectors.length > 0 && <div className="d64-table"><table>
+            <thead><tr><th>Track</th><th>Sector</th><th>Code</th><th>Error</th></tr></thead>
+            <tbody>{result.badSectors.map(({ track, sector, code, name }) => (
+              <tr key={`${track}/${sector}`}>
+                <td>{track}</td><td>{sector}</td>
+                <td>0x{code.toString(16).padStart(2, '0').toUpperCase()}</td><td>{name}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>}
+        </>}
         <h2>Directory</h2>
         {result.directoryWarning && <p className="d64-error" role="alert">
           {result.directoryWarning}
