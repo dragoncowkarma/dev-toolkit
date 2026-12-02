@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { inspectD64, sectorOffset, sectorsOnTrack } from './d64.js';
+
+function disk(size = 174848) {
+  return new Uint8Array(size);
+}
+
+function nameAt(bytes, offset, name, length) {
+  bytes.fill(0xa0, offset, offset + length);
+  bytes.set(Array.from(name, (char) => char.charCodeAt(0)), offset);
+}
+
+describe('D64 parser', () => {
+  it('accepts only the four supported image sizes', () => {
+    for (const size of [174848, 175531, 196608, 197376]) {
+      expect(inspectD64(disk(size)).tracks).toBe(size < 196608 ? 35 : 40);
+    }
+    expect(() => inspectD64(disk(174849))).toThrow(/Unsupported D64 image size: 174849/);
+  });
+
+  it('computes sector offsets at every zone boundary and rejects invalid addresses', () => {
+    expect([1, 17, 18, 24, 25, 30, 31, 40].map(sectorsOnTrack))
+      .toEqual([21, 21, 19, 19, 18, 18, 17, 17]);
+    expect([1, 18, 25, 31, 36, 40].map((track) => sectorOffset(track, 0)))
+      .toEqual([0, 91392, 125440, 153088, 174848, 192256]);
+    expect(sectorOffset(40, 16)).toBe(196352);
+    expect(() => sectorOffset(18, 19)).toThrow(/Invalid/);
+    expect(() => sectorOffset(36, 0, 35)).toThrow(/Invalid/);
+  });
+
+  it('reads BAM fields and excludes track 18 from the free total', () => {
+    const bytes = disk(197376);
+    const bam = sectorOffset(18, 0);
+    nameAt(bytes, bam + 0x90, 'DISK', 16);
+    nameAt(bytes, bam + 0xa2, 'ID', 2);
+    nameAt(bytes, bam + 0xa5, '2A', 2);
+    bytes[bam + 4] = 12;
+    bytes[bam + 4 + 17 * 4] = 7;
+    bytes[bam + 4 + 34 * 4] = 3;
+    const result = inspectD64(bytes);
+    expect(result).toMatchObject({ name: 'DISK', id: 'ID', dosType: '2A', totalFree: 15,
+      hasErrorBytes: true });
+    expect(result.freeBlocks[17]).toEqual({ track: 18, free: 7 });
+  });
+
+  it('follows directory links and parses entry flags, names and little-endian blocks', () => {
+    const bytes = disk();
+    const first = sectorOffset(18, 1);
+    const second = sectorOffset(18, 2);
+    bytes[first] = 18;
+    bytes[first + 1] = 2;
+    bytes[first + 2] = 0xc2;
+    bytes[first + 3] = 1;
+    bytes[first + 4] = 3;
+    nameAt(bytes, first + 5, 'HELLO', 16);
+    bytes[first + 30] = 0x34;
+    bytes[first + 31] = 0x12;
+    bytes[second + 2] = 1;
+    nameAt(bytes, second + 5, 'NEXT', 16);
+    const result = inspectD64(bytes);
+    expect(result.files).toHaveLength(2);
+    expect(result.files[0]).toEqual({ name: 'HELLO', type: 'PRG', locked: true, closed: true,
+      startTrack: 1, startSector: 3, blocks: 0x1234 });
+    expect(result.files[1]).toMatchObject({ name: 'NEXT', type: 'SEQ', closed: false });
+    expect(result.directoryWarning).toBe('');
+  });
+
+  it('reports loops, invalid links, and chains longer than 18 sectors', () => {
+    const bytes = disk();
+    const first = sectorOffset(18, 1);
+    bytes[first] = 18;
+    bytes[first + 1] = 1;
+    expect(inspectD64(bytes).directoryWarning).toMatch(/loop/);
+    bytes[first + 1] = 19;
+    expect(inspectD64(bytes).directoryWarning).toMatch(/Invalid directory link 18\/19/);
+    bytes[first] = 36;
+    bytes[first + 1] = 0;
+    expect(inspectD64(bytes).directoryWarning).toMatch(/Invalid directory link 36\/0/);
+    for (let sector = 1; sector <= 18; sector += 1) {
+      const offset = sectorOffset(18, sector);
+      bytes[offset] = sector === 18 ? 19 : 18;
+      bytes[offset + 1] = sector === 18 ? 0 : sector + 1;
+    }
+    expect(inspectD64(bytes).directoryWarning).toMatch(/18-sector limit/);
+  });
+});

@@ -1,0 +1,76 @@
+import { useRef, useState } from 'react';
+import { inspectD64 } from './d64.js';
+import './c64-d64-inspector.css';
+
+/** Render a local D64 image inspector. */
+export default function C64D64InspectorTool() {
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const request = useRef(0);
+
+  function handleFile(event) {
+    const file = event.target.files?.[0];
+    const current = ++request.current;
+    setResult(null);
+    setError('');
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (current !== request.current) return;
+      try {
+        setResult(inspectD64(reader.result));
+      } catch (err) {
+        setError(err.message);
+      }
+    };
+    reader.onerror = () => {
+      if (current === request.current) setError('Could not read the selected file.');
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  return (
+    <section className="d64-tool" aria-label="C64 D64 Disk Image Inspector">
+      <p>Inspect a 1541 disk image locally in your browser.</p>
+      <label htmlFor="d64-file">Choose a D64 image</label>
+      <input id="d64-file" type="file" accept=".d64" onChange={handleFile} />
+      {error && <p className="d64-error" role="alert">{error}</p>}
+      {result && <>
+        <h2>Disk information</h2>
+        <dl className="d64-details">
+          <dt>Disk name</dt><dd>{result.name || '—'}</dd>
+          <dt>Disk ID</dt><dd>{result.id || '—'}</dd>
+          <dt>DOS type</dt><dd>{result.dosType || '—'}</dd>
+          <dt>Image</dt>
+          <dd>{result.tracks} tracks{result.hasErrorBytes && ', with error bytes'}</dd>
+          <dt>Blocks free</dt><dd>{result.totalFree} (excluding track 18)</dd>
+        </dl>
+        {result.tracks === 40 && <p>Free counts cover the standard BAM tracks 1–35.</p>}
+        <details>
+          <summary>Free blocks per track</summary>
+          <div className="d64-table"><table>
+            <thead><tr><th>Track</th><th>Free blocks</th></tr></thead>
+            <tbody>{result.freeBlocks.map(({ track, free }) => (
+              <tr key={track}><td>{track}</td><td>{free}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </details>
+        <h2>Directory</h2>
+        {result.directoryWarning && <p className="d64-error" role="alert">
+          {result.directoryWarning}
+        </p>}
+        {result.files.length === 0 ? <p>No directory entries.</p> : <div className="d64-table">
+          <table>
+            <thead><tr><th>Name</th><th>Type</th><th>Flags</th><th>Start T/S</th>
+              <th>Blocks</th></tr></thead>
+            <tbody>{result.files.map((file, index) => <tr key={index}>
+              <td>{file.name}</td><td>{file.type}</td>
+              <td>{file.closed ? 'Closed' : 'Open'}{file.locked ? ', locked' : ''}</td>
+              <td>{file.startTrack}/{file.startSector}</td><td>{file.blocks}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </>}
+    </section>
+  );
+}
