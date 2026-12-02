@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { inspectCrt } from './crt.js';
+import './c64-crt-inspector.css';
 
 const hex = (value, width) => value.toString(16).toUpperCase().padStart(width, '0');
 
@@ -23,15 +24,17 @@ export default function C64CrtInspectorTool() {
   }
 
   return (
-    <section aria-label="C64 CRT Cartridge Inspector">
+    <section className="crt-inspector" aria-label="C64 CRT Cartridge Inspector">
       <p>Inspect a CRT file locally. Cartridge image data is not read or uploaded.</p>
-      <label htmlFor="crt-file">Select CRT file</label>{' '}
-      <input id="crt-file" type="file" accept=".crt" onChange={selectFile} />
+      <div className="crt-inspector__picker">
+        <label htmlFor="crt-file">Select CRT file</label>
+        <input id="crt-file" type="file" accept=".crt" onChange={selectFile} />
+      </div>
       {loading && <p role="status">Inspecting file…</p>}
       {report?.header && (
-        <div>
+        <div className="crt-inspector__report">
           <h3>Cartridge header</h3>
-          <dl>
+          <dl className="crt-inspector__header">
             <dt>Name</dt><dd>{report.header.name || '(empty)'}</dd>
             <dt>Header length</dt><dd>{report.header.headerLength} bytes</dd>
             <dt>Version</dt><dd>0x{hex(report.header.version, 4)}</dd>
@@ -41,7 +44,7 @@ export default function C64CrtInspectorTool() {
             <dt>GAME</dt><dd>{report.header.game}</dd>
           </dl>
           <h3>CHIP packets ({report.chips.length})</h3>
-          <ol>
+          <ol className="crt-inspector__packets">
             {report.chips.map((chip, index) => (
               <li key={index}>
                 {chip.typeName} ({chip.type}), bank {chip.bank}, load address 0x
@@ -53,7 +56,7 @@ export default function C64CrtInspectorTool() {
         </div>
       )}
       {report?.warnings.length > 0 && (
-        <div role="alert"><h3>Warnings</h3><ul>
+        <div className="crt-inspector__warnings" role="alert"><h3>Warnings</h3><ul>
           {report.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
         </ul></div>
       )}
