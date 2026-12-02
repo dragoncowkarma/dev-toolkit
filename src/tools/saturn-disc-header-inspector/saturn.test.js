@@ -23,6 +23,24 @@ function fixture(size = 2048, offset = 0) {
 }
 
 describe('Saturn header', () => {
+  it.each([
+    ['19961122', '19961122'],
+    ['19951399', 'Unknown'],
+    ['19960001', 'Unknown'],
+    ['19961100', 'Unknown'],
+    ['19960431', 'Unknown'],
+    ['19960231', 'Unknown'],
+    ['19960229', '19960229'],
+    ['19950229', 'Unknown'],
+    ['19000229', 'Unknown'],
+    ['20000229', '20000229'],
+    ['1996AB22', 'Unknown'],
+  ])('validates release date %s', (date, expected) => {
+    const bytes = fixture();
+    bytes.set(new TextEncoder().encode(date), 0x30);
+    expect(parseSaturnHeader(bytes).date).toBe(expected);
+  });
+
   it('reads fields from a cooked image without reading beyond the header', async () => {
     const file = new File([fixture()], 'cooked.iso');
     const slice = vi.spyOn(file, 'slice');

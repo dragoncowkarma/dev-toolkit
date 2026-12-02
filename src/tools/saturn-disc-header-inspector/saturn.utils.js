@@ -23,6 +23,16 @@ function decodeCodes(value, codes) {
   )).join(', ') || 'Unknown';
 }
 
+function validDate(value) {
+  if (!/^\d{8}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(4, 6));
+  const day = Number(value.slice(6, 8));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+}
+
 /** Parse a 256-byte Saturn IP.BIN header. */
 export function parseSaturnHeader(bytes) {
   if (!bytes.length) throw new Error('The selected file is empty.');
@@ -34,7 +44,7 @@ export function parseSaturnHeader(bytes) {
     maker: field(bytes, 0x10, 16),
     product: field(bytes, 0x20, 10),
     version: field(bytes, 0x2a, 6),
-    date: /^\d{8}$/.test(date) ? date : 'Unknown',
+    date: validDate(date) ? date : 'Unknown',
     device: field(bytes, 0x38, 8),
     area: decodeCodes(field(bytes, 0x40, 16), AREAS),
     peripherals: decodeCodes(field(bytes, 0x50, 16), PERIPHERALS),
