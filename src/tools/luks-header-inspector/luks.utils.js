@@ -1,6 +1,7 @@
 const MAGIC = [0x4c, 0x55, 0x4b, 0x53, 0xba, 0xbe];
 const LUKS1_SIZE = 592;
 const LUKS2_SIZE = 4096;
+export const MAX_LUKS2_HEADER_SIZE = 4 * 1024 * 1024;
 
 function readString(bytes, offset, length) {
   const field = bytes.subarray(offset, offset + length);
@@ -43,4 +44,28 @@ export function parseLuksHeader(buffer) {
     label: readString(bytes, 24, 48), checksumAlgorithm: readString(bytes, 72, 32),
     uuid: readString(bytes, 168, 40), jsonLength: headerSize - BigInt(LUKS2_SIZE),
   };
+}
+
+/** Parse the bounded JSON metadata area of a LUKS2 header. */
+export function parseLuks2Metadata(buffer, headerSize) {
+  if (headerSize > BigInt(MAX_LUKS2_HEADER_SIZE)) {
+    throw new Error('LUKS2 header size exceeds the 4 MiB limit.');
+  }
+  if (headerSize > BigInt(buffer.byteLength)) {
+    throw new Error('LUKS2 JSON area is truncated.');
+  }
+  if (headerSize < BigInt(LUKS2_SIZE)) throw new Error('Invalid LUKS2 header size.');
+  const bytes = new Uint8Array(buffer, LUKS2_SIZE, Number(headerSize) - LUKS2_SIZE);
+  let end = bytes.length;
+  while (end > 0 && bytes[end - 1] === 0) end -= 1;
+  try {
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, end));
+    const metadata = JSON.parse(json);
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      throw new Error('Metadata must be an object.');
+    }
+    return metadata;
+  } catch {
+    throw new Error('Invalid LUKS2 JSON metadata.');
+  }
 }

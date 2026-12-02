@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLuksHeader } from './luks.utils.js';
+import { parseLuks2Metadata, parseLuksHeader } from './luks.utils.js';
 
 function header(version, size = version === 1 ? 592 : 4096) {
   const buffer = new ArrayBuffer(size);
@@ -52,5 +52,26 @@ describe('LUKS header parser', () => {
     expect(() => parseLuksHeader(header(1, 591))).toThrow(/truncated/i);
     expect(() => parseLuksHeader(header(2, 4095))).toThrow(/truncated/i);
     expect(() => parseLuksHeader(header(2))).toThrow(/header size/i);
+  });
+});
+
+describe('LUKS2 metadata parser', () => {
+  it('decodes UTF-8 JSON and strips NUL padding', () => {
+    const buffer = header(2, 8192);
+    const metadata = { keyslots: { 0: { type: 'luks2' } }, label: '암호' };
+    writeText(buffer, 4096, JSON.stringify(metadata));
+    expect(parseLuks2Metadata(buffer, 8192n)).toEqual(metadata);
+  });
+
+  it('rejects truncated and oversized metadata areas before reading', () => {
+    const buffer = header(2);
+    expect(() => parseLuks2Metadata(buffer, 8192n)).toThrow(/truncated/i);
+    expect(() => parseLuks2Metadata(buffer, 4194305n)).toThrow(/4 MiB limit/i);
+  });
+
+  it('rejects malformed JSON', () => {
+    const buffer = header(2, 4100);
+    writeText(buffer, 4096, '{bad');
+    expect(() => parseLuks2Metadata(buffer, 4100n)).toThrow(/invalid.*JSON/i);
   });
 });
