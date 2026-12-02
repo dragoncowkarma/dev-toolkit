@@ -30,8 +30,8 @@ export default function Gfs2SuperblockInspectorTool() {
 
   const rows = result && [
     ['Metadata format', result.metadataFormat],
-    ['Filesystem format', result.format],
-    ['Multihost format', result.multiformat],
+    ['Filesystem format', result.format, result.warnings.format],
+    ['Multihost format', result.multiformat, result.warnings.multiformat],
     ['Block size', `${result.blockSize} bytes`, result.warnings.blockSize],
     ['Block size shift', result.blockSizeShift],
     ['Master directory inode number', result.master.formal.toString()],
