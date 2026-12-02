@@ -1,0 +1,9 @@
+.n64-inspector { color: var(--color-text); }
+.n64-inspector label { display: block; margin: 1rem 0 0.5rem; }
+.n64-inspector input { max-width: 100%; color: var(--color-text); }
+.n64-error { color: var(--color-error-light); }
+.n64-fields { border: 1px solid var(--color-border); border-radius: var(--radius); }
+.n64-fields div { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem; }
+.n64-fields div + div { border-top: 1px solid var(--color-border); }
+.n64-fields dt { color: var(--color-text-muted); flex: 1 1 12rem; }
+.n64-fields dd { flex: 2 1 12rem; margin: 0; overflow-wrap: anywhere; }
