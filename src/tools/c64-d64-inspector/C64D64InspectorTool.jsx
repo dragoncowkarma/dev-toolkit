@@ -41,7 +41,8 @@ export default function C64D64InspectorTool() {
           <dt>Disk name</dt><dd>{result.name || '—'}</dd>
           <dt>Disk ID</dt><dd>{result.id || '—'}</dd>
           <dt>DOS type</dt><dd>{result.dosType || '—'}</dd>
-          <dt>Image</dt><dd>{result.tracks} tracks{result.hasErrorBytes && ', with error bytes'}</dd>
+          <dt>Image</dt>
+          <dd>{result.tracks} tracks{result.hasErrorBytes && ', with error bytes'}</dd>
           <dt>Blocks free</dt><dd>{result.totalFree} (excluding track 18)</dd>
         </dl>
         {result.tracks === 40 && <p>Free counts cover the standard BAM tracks 1–35.</p>}
