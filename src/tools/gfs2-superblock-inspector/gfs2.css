@@ -1,0 +1,17 @@
+.gfs2-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.gfs2-results > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.25rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.gfs2-results dt { font-weight: 600; }
+.gfs2-results dd { margin: 0; overflow-wrap: anywhere; }
