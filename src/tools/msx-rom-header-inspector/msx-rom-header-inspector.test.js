@@ -10,6 +10,7 @@ describe('MSX ROM headers', () => {
     const result = await inspectRom(file);
     const header = result.candidates.find((candidate) => candidate.offset === offset);
     expect(header.signature).toBe(true);
+    expect(header.status).toBe('valid');
     expect(header.pointers.INIT).toEqual({ value: offset + 0x123, outsidePage: false });
     expect(header.reservedZero).toBe(true);
     expect(slice.mock.calls).toEqual(HEADER_OFFSETS.map((start) => [start, start + 16]));
@@ -25,8 +26,19 @@ describe('MSX ROM headers', () => {
   it('keeps incomplete fields unknown even after a valid signature', () => {
     const header = parseHeader(new Uint8Array([0x41, 0x42, 0x34]), 0);
     expect(header.pointers.INIT.value).toBeNull();
+    expect(header.status).toBe('unknown');
     expect(header.reserved).toEqual([null, null, null, null, null, null]);
     expect(header.reservedZero).toBeNull();
+  });
+
+  it.each([
+    [[0, 0, 0, 0, 0, 0, 0, 0], 'unusable'],
+    [[0, 0, 0, 0, 0, 0, 0x34, 0x12], 'basic'],
+    [[1, 0, 0, 0, 0, 0, 0, 0], 'valid'],
+    [[0, 0, 0, 0, 0, 0, 0], 'unknown'],
+  ])('classifies pointer bytes %j as %s', (pointerBytes, status) => {
+    const header = parseHeader(new Uint8Array([0x41, 0x42, ...pointerBytes]), 0);
+    expect(header.status).toBe(status);
   });
 
   it('distinguishes unused, in-page and out-of-page pointers', () => {
