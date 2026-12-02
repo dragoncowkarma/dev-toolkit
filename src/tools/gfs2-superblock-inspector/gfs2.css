@@ -15,3 +15,4 @@
 
 .gfs2-results dt { font-weight: 600; }
 .gfs2-results dd { margin: 0; overflow-wrap: anywhere; }
+.gfs2-warning { margin: 0.25rem 0 0; font-weight: 600; }

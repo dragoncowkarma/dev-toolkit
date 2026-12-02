@@ -10,11 +10,44 @@ describe('GFS2 superblock inspector', () => {
     expect(parseSuperblock(sample)).toMatchObject({
       metadataFormat: 100, format: 1802, multiformat: 1900,
       blockSize: 4096, blockSizeShift: 12,
+      warnings: {},
       master: { formal: 9007199254740993n, address: 128n },
       root: { formal: 2n, address: 129n },
       lockProtocol: 'lock_dlm', lockTable: 'cluster:example',
       uuid: '12345678-1234-5678-9abc-def012345678',
     });
+  });
+
+  it.each([
+    [4096, 13], [3000, 12], [256, 8], [131072, 17], [0, 0], [4096, 0xffffffff],
+  ])('warns for inconsistent block size %i and shift %i', (size, shift) => {
+    const sample = createSample();
+    const view = new DataView(sample);
+    view.setUint32(36, size);
+    view.setUint32(40, shift);
+    const result = parseSuperblock(sample);
+    expect(result.warnings.blockSize).toMatch(/Inconsistent block size/);
+    expect(result.lockTable).toBe('cluster:example');
+  });
+
+  it.each([[512, 9], [65536, 16]])('accepts boundary block size %i', (size, shift) => {
+    const sample = createSample();
+    new DataView(sample).setUint32(36, size);
+    new DataView(sample).setUint32(40, shift);
+    expect(parseSuperblock(sample).warnings).toEqual({});
+  });
+
+  it('shows a field warning and retains other fields for an inconsistent image', async () => {
+    const sample = createSample();
+    new DataView(sample).setUint32(40, 13);
+    const file = new File([new Uint8Array(65536), sample], 'inconsistent.img');
+    const { unmount } = render(<Tool />);
+    fireEvent.change(screen.getByLabelText('Disk image'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByText(/Warning: Inconsistent block size/))
+      .toBeInTheDocument());
+    expect(screen.getByText('cluster:example')).toBeInTheDocument();
+    expect(screen.getByText('4096 bytes')).toBeInTheDocument();
+    unmount();
   });
 
   it('rejects truncation, bad magic and wrong metadata type', () => {
