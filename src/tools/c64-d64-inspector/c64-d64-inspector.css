@@ -1,0 +1,28 @@
+.d64-tool {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 1.25rem 2rem;
+  color: var(--color-text);
+}
+
+.d64-tool input { display: block; margin: 0.5rem 0 1rem; max-width: 100%; }
+.d64-tool h2 { margin-top: 1.5rem; }
+.d64-details { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; }
+.d64-details dt { color: var(--color-text-muted); }
+.d64-details dd { margin: 0; overflow-wrap: anywhere; }
+.d64-table { overflow-x: auto; }
+.d64-table table { width: 100%; border-collapse: collapse; background: var(--color-surface); }
+.d64-table th, .d64-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.5rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.d64-error {
+  color: var(--color-error-light);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+}
+@media (min-width: 768px) { .d64-tool { padding: 0 2rem 3rem; } }

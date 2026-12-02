@@ -1,0 +1,46 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import C64D64InspectorTool from './C64D64InspectorTool.jsx';
+import { sectorOffset } from './d64.js';
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it('loads a directory and clears old results on a new invalid inspection', async () => {
+  const bytes = new Uint8Array(174848);
+  const entry = sectorOffset(18, 1);
+  bytes[entry + 2] = 0x82;
+  bytes.fill(0xa0, entry + 5, entry + 21);
+  bytes.set([71, 65, 77, 69], entry + 5);
+  render(<C64D64InspectorTool />);
+  const input = screen.getByLabelText('Choose a D64 image');
+  await act(async () => {
+    fireEvent.change(input, { target: { files: [new File([bytes], 'disk.d64')] } });
+  });
+  expect(await screen.findByText('GAME')).toBeInTheDocument();
+  expect(screen.getByText('PRG')).toBeInTheDocument();
+  fireEvent.change(input, { target: { files: [new File(['bad'], 'bad.d64')] } });
+  expect(screen.queryByText('GAME')).not.toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unsupported D64 image size');
+});
+
+it('ignores an older read that finishes after a newer selection', async () => {
+  const readers = [];
+  class FakeReader {
+    constructor() { readers.push(this); }
+    readAsArrayBuffer() {}
+  }
+  vi.stubGlobal('FileReader', FakeReader);
+  render(<C64D64InspectorTool />);
+  const input = screen.getByLabelText('Choose a D64 image');
+  fireEvent.change(input, { target: { files: [new File(['a'], 'old.d64')] } });
+  fireEvent.change(input, { target: { files: [new File(['b'], 'new.d64')] } });
+  await act(async () => {
+    readers[1].result = new ArrayBuffer(3);
+    readers[1].onload();
+    readers[0].result = new ArrayBuffer(174848);
+    readers[0].onload();
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent('Unsupported D64 image size');
+  expect(screen.queryByText('Disk information')).not.toBeInTheDocument();
+  vi.unstubAllGlobals();
+});

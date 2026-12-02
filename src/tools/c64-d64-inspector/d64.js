@@ -1,0 +1,96 @@
+const IMAGE_SIZES = new Map([
+  [174848, 35], [175531, 35], [196608, 40], [197376, 40],
+]);
+const FILE_TYPES = ['DEL', 'SEQ', 'PRG', 'USR', 'REL'];
+
+/** Return the number of sectors in a 1541 track. */
+export function sectorsOnTrack(track) {
+  if (!Number.isInteger(track) || track < 1 || track > 40) return 0;
+  if (track <= 17) return 21;
+  if (track <= 24) return 19;
+  if (track <= 30) return 18;
+  return 17;
+}
+
+/** Return the byte offset for a valid track and sector, or throw. */
+export function sectorOffset(track, sector, tracks = 40) {
+  if (!Number.isInteger(track) || track < 1 || track > tracks ||
+      !Number.isInteger(sector) || sector < 0 || sector >= sectorsOnTrack(track)) {
+    throw new Error(`Invalid track/sector ${track}/${sector}`);
+  }
+  let sectors = sector;
+  for (let current = 1; current < track; current += 1) sectors += sectorsOnTrack(current);
+  return sectors * 256;
+}
+
+// Render printable PETSCII characters; retain unfamiliar graphics as replacement characters.
+function petscii(bytes) {
+  return Array.from(bytes, (byte) => {
+    if (byte === 0xa0 || byte === 0x20) return ' ';
+    if (byte >= 0xc1 && byte <= 0xda) return String.fromCharCode(byte - 0x80);
+    if (byte >= 0x20 && byte <= 0x5a) return String.fromCharCode(byte);
+    if (byte === 0x5c) return '£';
+    if (byte === 0x5e) return '↑';
+    if (byte === 0x5f) return '←';
+    return '�';
+  }).join('').trimEnd();
+}
+
+/** Inspect a D64 image, excluding optional trailing sector error bytes. */
+export function inspectD64(input) {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  const tracks = IMAGE_SIZES.get(bytes.length);
+  if (!tracks) throw new Error(`Unsupported D64 image size: ${bytes.length} bytes.`);
+  const bam = sectorOffset(18, 0, tracks);
+  const freeBlocks = Array.from({ length: 35 }, (_, index) => ({
+    track: index + 1, free: bytes[bam + 4 + index * 4],
+  }));
+  const totalFree = freeBlocks.reduce((sum, entry) => (
+    entry.track === 18 ? sum : sum + entry.free
+  ), 0);
+  const files = [];
+  const visited = new Set();
+  let track = 18;
+  let sector = 1;
+  let directoryWarning = '';
+  while (track !== 0) {
+    let offset;
+    try {
+      offset = sectorOffset(track, sector, tracks);
+    } catch {
+      directoryWarning = `Invalid directory link ${track}/${sector}.`;
+      break;
+    }
+    const key = `${track}/${sector}`;
+    if (visited.has(key)) {
+      directoryWarning = `Directory loop at ${key}.`;
+      break;
+    }
+    if (visited.size >= 18) {
+      directoryWarning = 'Directory exceeds the 18-sector limit.';
+      break;
+    }
+    visited.add(key);
+    for (let index = 0; index < 8; index += 1) {
+      const entry = offset + index * 32;
+      const type = bytes[entry + 2];
+      if (type === 0) continue;
+      files.push({
+        type: FILE_TYPES[type & 7] ?? `Unknown (${type & 7})`,
+        locked: Boolean(type & 0x40), closed: Boolean(type & 0x80),
+        startTrack: bytes[entry + 3], startSector: bytes[entry + 4],
+        name: petscii(bytes.subarray(entry + 5, entry + 21)),
+        blocks: bytes[entry + 30] | (bytes[entry + 31] << 8),
+      });
+    }
+    track = bytes[offset];
+    sector = bytes[offset + 1];
+  }
+  return {
+    tracks, hasErrorBytes: bytes.length === 175531 || bytes.length === 197376,
+    name: petscii(bytes.subarray(bam + 0x90, bam + 0xa0)),
+    id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
+    dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),
+    freeBlocks, totalFree, files, directoryWarning,
+  };
+}
