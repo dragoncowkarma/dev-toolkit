@@ -1,0 +1,54 @@
+.pack-inspector {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 1.25rem 2rem;
+}
+
+.pack-inspector form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pack-inspector input,
+.pack-inspector button {
+  max-width: 100%;
+  padding: 0.5rem;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.pack-inspector input[type='number'] {
+  width: 7rem;
+}
+
+.pack-inspector [role='alert'] {
+  color: var(--color-error-light);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  padding: 0.75rem;
+}
+
+.pack-checksum {
+  overflow-wrap: anywhere;
+}
+
+.pack-table-wrap {
+  overflow-x: auto;
+}
+
+.pack-inspector table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.pack-inspector th,
+.pack-inspector td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
