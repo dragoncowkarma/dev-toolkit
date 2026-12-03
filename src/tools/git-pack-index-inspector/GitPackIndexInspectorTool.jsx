@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { parsePackIndex, readIndexFile } from './git-pack-index.utils.js';
+import { MAX_ENTRIES, parsePackIndex, readIndexFile } from './git-pack-index.utils.js';
 import './git-pack-index.css';
 
 /** Render the local Git pack index inspector. @returns {React.JSX.Element} Inspector UI. */
@@ -42,7 +42,7 @@ export default function GitPackIndexInspectorTool() {
   }
 
   function handleLimit(event) {
-    const next = Math.min(1000, Math.max(0, Number(event.target.value) || 0));
+    const next = Math.min(MAX_ENTRIES, Math.max(0, Number(event.target.value) || 0));
     setLimit(next);
     limitRef.current = next;
     if (buffer) {
@@ -56,8 +56,8 @@ export default function GitPackIndexInspectorTool() {
     <section className="pack-index-tool" aria-label="Git Pack Index Inspector">
       <p>Inspect a Git SHA-1 pack index locally. Your file stays in your browser.</p>
       <label>Index file <input type="file" accept=".idx" onChange={handleFile} /></label>
-      <label>Entries to show (maximum 1000)
-        <input type="number" min="0" max="1000" value={limit} onChange={handleLimit} />
+      <label>Entries to show (maximum {MAX_ENTRIES})
+        <input type="number" min="0" max={MAX_ENTRIES} value={limit} onChange={handleLimit} />
       </label>
       {name && <p>File: {name}</p>}
       {loading && <p role="status">Reading and verifying index…</p>}
