@@ -1,6 +1,6 @@
 import { createHash, webcrypto } from 'node:crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { parsePackIndex } from './git-pack-index.utils.js';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MAX_ENTRIES, parsePackIndex } from './git-pack-index.utils.js';
 
 beforeAll(() => Object.defineProperty(globalThis.crypto, 'subtle', {
   value: webcrypto.subtle, configurable: true,
@@ -19,6 +19,17 @@ function fixture({ legacy = false, large = false } = {}) {
     if (large) view.setBigUint64(start + 1052, 9007199254740993n);
   }
   data.fill(0xcd, data.length - 40, data.length - 20);
+  seal(data);
+  return data;
+}
+afterEach(() => { vi.restoreAllMocks(); });
+
+function bulkFixture(count) {
+  const data = new Uint8Array(8 + 1024 + count * 28 + 40);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, 0xff744f63);
+  view.setUint32(4, 2);
+  for (let i = 0; i < 256; i += 1) view.setUint32(8 + i * 4, count);
   seal(data);
   return data;
 }
@@ -70,5 +81,27 @@ describe('pack index parser', () => {
   });
   it('limits displayed entries', async () => {
     expect((await parsePackIndex(fixture().buffer, 0)).entries).toEqual([]);
+  });
+  it('caps displayed entries at the exported MAX_ENTRIES', async () => {
+    expect(MAX_ENTRIES).toBe(1000);
+    const result = await parsePackIndex(bulkFixture(MAX_ENTRIES + 1).buffer, MAX_ENTRIES + 50);
+    expect(result.count).toBe(MAX_ENTRIES + 1);
+    expect(result.entries).toHaveLength(MAX_ENTRIES);
+  });
+  it('hashes a zero-copy view of the buffer instead of slicing it', async () => {
+    const data = fixture();
+    const sliceSpy = vi.spyOn(ArrayBuffer.prototype, 'slice');
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, 'digest');
+    expect((await parsePackIndex(data.buffer)).checksumValid).toBe(true);
+    expect(sliceSpy).not.toHaveBeenCalled();
+    const [algorithm, hashed] = digestSpy.mock.calls[0];
+    expect(algorithm).toBe('SHA-1');
+    expect(hashed).toBeInstanceOf(Uint8Array);
+    expect(hashed.buffer).toBe(data.buffer);
+    expect(hashed.byteOffset).toBe(0);
+    expect(hashed.byteLength).toBe(data.length - 20);
+    data[data.length - 30] ^= 1;
+    expect((await parsePackIndex(data.buffer)).checksumValid).toBe(false);
+    expect(sliceSpy).not.toHaveBeenCalled();
   });
 });
