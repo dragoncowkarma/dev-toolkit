@@ -257,6 +257,77 @@ describe('D64 parser', () => {
     expect(inspectD64(bytes).files[0].chainWarning).toBe('Invalid file link 1/21.');
   });
 
+  function vlirDisk() {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    bytes[entry + 4] = 0;
+    nameAt(bytes, entry + 5, 'GEOS', 16);
+    bytes[entry + 21] = 1;
+    bytes[entry + 22] = 1;
+    bytes[entry + 23] = 1;
+    bytes[entry + 24] = 6;
+    bytes[entry + 30] = 4;
+    const index = sectorOffset(1, 0);
+    bytes[index + 2] = 1;
+    bytes[index + 3] = 2;
+    bytes[index + 5] = 255;
+    bytes[sectorOffset(1, 2)] = 1;
+    bytes[sectorOffset(1, 2) + 1] = 3;
+    return bytes;
+  }
+
+  it('counts VLIR index, info and record sectors and checks their allocation', () => {
+    const bytes = vlirDisk();
+    const entry = sectorOffset(18, 1);
+    const second = entry + 32;
+    bytes[second + 2] = 0x82;
+    bytes[second + 3] = 1;
+    bytes[second + 4] = 1;
+    nameAt(bytes, second + 5, 'OTHER', 16);
+    bytes[sectorOffset(18, 0) + 5] = (1 << 1) | (1 << 3);
+    const result = inspectD64(bytes);
+    expect(result.files[0]).toMatchObject({
+      geos: { type: 6, structure: 1, infoTrack: 1, infoSector: 1 },
+      blocks: 4, chainBlocks: 4, chainWarning: null,
+    });
+    expect(result.crossLinkedSectors).toContainEqual({
+      track: 1, sector: 1, files: ['GEOS', 'OTHER'],
+    });
+    expect(result.freeChainSectors).toContainEqual({ track: 1, sector: 3, files: ['GEOS'] });
+    expect(result.freeChainSectors).toContainEqual({
+      track: 1, sector: 1, files: ['GEOS', 'OTHER'],
+    });
+  });
+
+  it('reports VLIR record loops and continues checking other records', () => {
+    const bytes = vlirDisk();
+    bytes[sectorOffset(1, 3)] = 1;
+    bytes[sectorOffset(1, 3) + 1] = 2;
+    const result = inspectD64(bytes);
+    expect(result.files[0].chainWarning).toMatch(/VLIR record 0: File chain loop at 1\/2/);
+    expect(result.files[0].chainBlocks).toBeNull();
+  });
+
+  it('reports out-of-range and invalid VLIR record links without throwing', () => {
+    const bytes = vlirDisk();
+    const index = sectorOffset(1, 0);
+    bytes[index + 2] = 36;
+    bytes[index + 4] = 0;
+    bytes[index + 5] = 2;
+    expect(inspectD64(bytes).files[0].chainWarning).toMatch(
+      /VLIR record 0: Invalid file link 36\/2.*Invalid VLIR record 1 link 0\/2/,
+    );
+  });
+
+  it('keeps non-GEOS entries as ordinary chains', () => {
+    const bytes = vlirDisk();
+    bytes[sectorOffset(18, 1) + 24] = 0;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ chainBlocks: 1, chainWarning: null });
+    expect(inspectD64(bytes).files[0]).not.toHaveProperty('geos');
+  });
+
   it('reports loops, invalid links, and chains longer than 18 sectors', () => {
     const bytes = disk();
     const first = sectorOffset(18, 1);

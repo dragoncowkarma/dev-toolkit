@@ -86,11 +86,14 @@ export default function C64D64InspectorTool() {
         {result.files.length === 0 ? <p>No directory entries.</p> : <div className="d64-table">
           <table>
             <thead><tr><th>Name</th><th>Type</th><th>Flags</th><th>Start T/S</th>
-              <th>Blocks</th></tr></thead>
+              <th>GEOS type</th><th>GEOS structure</th><th>Blocks</th></tr></thead>
             <tbody>{result.files.map((file, index) => <tr key={index}>
               <td>{file.name}</td><td>{file.type}</td>
               <td>{file.closed ? 'Closed' : 'Open'}{file.locked ? ', locked' : ''}</td>
-              <td>{file.startTrack}/{file.startSector}</td><td>{file.blocks}
+              <td>{file.startTrack}/{file.startSector}</td>
+              <td>{file.geos?.type ?? '—'}</td>
+              <td>{file.geos ? (['Sequential', 'VLIR'][file.geos.structure] ??
+                `Unknown (${file.geos.structure})`) : '—'}</td><td>{file.blocks}
                 {file.type === 'REL' && <>
                   <p>Record length: {file.recordLength}; side sectors: {
                     file.sideSectorBlocks ?? 'unknown'}</p>
