@@ -16,6 +16,25 @@ it('shows a BAM warning for inconsistent free counts', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('track(s): 1');
 });
 
+it('shows warnings for mismatched and broken file chains', async () => {
+  const bytes = new Uint8Array(174848);
+  const entry = sectorOffset(18, 1);
+  bytes[entry + 2] = 0x82;
+  bytes[entry + 3] = 1;
+  bytes[entry + 30] = 2;
+  bytes[entry + 34] = 0x82;
+  bytes[entry + 35] = 2;
+  bytes[sectorOffset(2, 0)] = 36;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  const alerts = await screen.findAllByRole('alert');
+  expect(alerts).toHaveLength(2);
+  expect(alerts[0]).toHaveTextContent('File chain contains 1 blocks; directory declares 2.');
+  expect(alerts[1]).toHaveTextContent('Invalid file link 36/0.');
+});
+
 it('loads a directory and clears old results on a new invalid inspection', async () => {
   const bytes = new Uint8Array(174848);
   const entry = sectorOffset(18, 1);

@@ -80,7 +80,14 @@ export default function C64D64InspectorTool() {
             <tbody>{result.files.map((file, index) => <tr key={index}>
               <td>{file.name}</td><td>{file.type}</td>
               <td>{file.closed ? 'Closed' : 'Open'}{file.locked ? ', locked' : ''}</td>
-              <td>{file.startTrack}/{file.startSector}</td><td>{file.blocks}</td>
+              <td>{file.startTrack}/{file.startSector}</td><td>{file.blocks}
+                {(file.chainWarning || file.chainBlocks !== file.blocks) && (
+                  <p className="d64-error" role="alert">
+                    {file.chainWarning || `File chain contains ${file.chainBlocks} blocks; ` +
+                      `directory declares ${file.blocks}.`}
+                  </p>
+                )}
+              </td>
             </tr>)}</tbody>
           </table>
         </div>}
