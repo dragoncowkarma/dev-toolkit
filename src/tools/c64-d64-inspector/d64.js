@@ -2,6 +2,19 @@ const IMAGE_SIZES = new Map([
   [174848, 35], [175531, 35], [196608, 40], [197376, 40],
 ]);
 const FILE_TYPES = ['DEL', 'SEQ', 'PRG', 'USR', 'REL'];
+const SECTOR_ERRORS = {
+  0x02: 'header block not found',
+  0x03: 'sync sequence not found',
+  0x04: 'data block not found',
+  0x05: 'data checksum error',
+  0x06: 'write verify error on format',
+  0x07: 'write verify error',
+  0x08: 'write protect on',
+  0x09: 'header checksum error',
+  0x0a: 'write error',
+  0x0b: 'disk ID mismatch',
+  0x0f: 'drive not ready',
+};
 
 /** Return the number of sectors in a 1541 track. */
 export function sectorsOnTrack(track) {
@@ -36,11 +49,26 @@ function petscii(bytes) {
   }).join('').trimEnd();
 }
 
-/** Inspect a D64 image, excluding optional trailing sector error bytes. */
+/** Inspect a D64 image and its optional trailing sector error bytes. */
 export function inspectD64(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const tracks = IMAGE_SIZES.get(bytes.length);
   if (!tracks) throw new Error(`Unsupported D64 image size: ${bytes.length} bytes.`);
+  const hasErrorBytes = bytes.length === 175531 || bytes.length === 197376;
+  const badSectors = [];
+  if (hasErrorBytes) {
+    let errorOffset = tracks === 35 ? 174848 : 196608;
+    for (let errorTrack = 1; errorTrack <= tracks; errorTrack += 1) {
+      for (let errorSector = 0; errorSector < sectorsOnTrack(errorTrack); errorSector += 1) {
+        const code = bytes[errorOffset++];
+        if (code > 1) {
+          badSectors.push({
+            track: errorTrack, sector: errorSector, code, name: SECTOR_ERRORS[code] ?? 'unknown',
+          });
+        }
+      }
+    }
+  }
   const bam = sectorOffset(18, 0, tracks);
   const freeBlocks = Array.from({ length: 35 }, (_, index) => ({
     track: index + 1, free: bytes[bam + 4 + index * 4],
@@ -87,7 +115,7 @@ export function inspectD64(input) {
     sector = bytes[offset + 1];
   }
   return {
-    tracks, hasErrorBytes: bytes.length === 175531 || bytes.length === 197376,
+    tracks, hasErrorBytes, badSectors,
     name: petscii(bytes.subarray(bam + 0x90, bam + 0xa0)),
     id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
     dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),

@@ -28,6 +28,36 @@ describe('D64 parser', () => {
     expect(() => sectorOffset(36, 0, 35)).toThrow(/Invalid/);
   });
 
+  it.each([[175531, 174848, 35], [197376, 196608, 40]])(
+    'maps error bytes to sectors in a %i-byte image', (size, tableOffset, tracks) => {
+      const bytes = disk(size);
+      bytes.fill(1, tableOffset);
+      const setError = (track, sector, code) => {
+        bytes[tableOffset + sectorOffset(track, sector) / 256] = code;
+      };
+      setError(1, 0, 0x02);
+      setError(18, 0, 0x05);
+      setError(tracks, 16, 0x0b);
+      expect(inspectD64(bytes).badSectors).toEqual([
+        { track: 1, sector: 0, code: 2, name: 'header block not found' },
+        { track: 18, sector: 0, code: 5, name: 'data checksum error' },
+        { track: tracks, sector: 16, code: 11, name: 'disk ID mismatch' },
+      ]);
+    },
+  );
+
+  it('accepts both OK codes and reports unknown error codes', () => {
+    const bytes = disk(175531);
+    bytes.fill(1, 174848);
+    bytes[174848] = 0;
+    expect(inspectD64(bytes).badSectors).toEqual([]);
+    bytes[174849] = 0xfe;
+    expect(inspectD64(bytes).badSectors).toEqual([
+      { track: 1, sector: 1, code: 0xfe, name: 'unknown' },
+    ]);
+    expect(inspectD64(disk()).badSectors).toEqual([]);
+  });
+
   it('reads BAM fields and excludes track 18 from the free total', () => {
     const bytes = disk(197376);
     const bam = sectorOffset(18, 0);
