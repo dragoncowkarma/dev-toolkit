@@ -73,6 +73,33 @@ describe('D64 parser', () => {
     expect(result.freeBlocks[17]).toEqual({ track: 18, free: 7 });
   });
 
+  it('validates BAM counts using only bitmap bits for actual sectors', () => {
+    const bytes = disk();
+    const bam = sectorOffset(18, 0);
+    for (const track of [1, 18, 25, 35]) {
+      const offset = bam + 4 + (track - 1) * 4;
+      bytes[offset] = sectorsOnTrack(track);
+      bytes.fill(0xff, offset + 1, offset + 4);
+    }
+    expect(inspectD64(bytes)).toMatchObject({ bamMismatches: [], bamWarning: '' });
+    bytes[bam + 4] = 20;
+    const result = inspectD64(bytes);
+    expect(result.bamMismatches).toEqual([
+      { track: 1, free: 20, bitmapFree: 21, sectorCount: 21 },
+    ]);
+    expect(result.bamWarning).toMatch(/track\(s\): 1\./);
+  });
+
+  it('warns when a BAM count exceeds the number of sectors', () => {
+    const bytes = disk();
+    bytes[sectorOffset(18, 0) + 4 + 17 * 4] = 20;
+    const result = inspectD64(bytes);
+    expect(result.bamMismatches).toEqual([
+      { track: 18, free: 20, bitmapFree: 0, sectorCount: 19 },
+    ]);
+    expect(result.bamWarning).toContain('18');
+  });
+
   it('follows directory links and parses entry flags, names and little-endian blocks', () => {
     const bytes = disk();
     const first = sectorOffset(18, 1);

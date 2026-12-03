@@ -45,6 +45,7 @@ export default function C64D64InspectorTool() {
           <dd>{result.tracks} tracks{result.hasErrorBytes && ', with error bytes'}</dd>
           <dt>Blocks free</dt><dd>{result.totalFree} (excluding track 18)</dd>
         </dl>
+        {result.bamWarning && <p className="d64-error" role="alert">{result.bamWarning}</p>}
         {result.tracks === 40 && <p>Free counts cover the standard BAM tracks 1–35.</p>}
         <details>
           <summary>Free blocks per track</summary>
