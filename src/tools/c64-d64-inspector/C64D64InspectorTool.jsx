@@ -73,6 +73,16 @@ export default function C64D64InspectorTool() {
         {result.directoryWarning && <p className="d64-error" role="alert">
           {result.directoryWarning}
         </p>}
+        {result.crossLinkedSectors.map(({ track, sector, files }) => (
+          <p className="d64-error" role="alert" key={`cross-${track}/${sector}`}>
+            Cross-linked sector {track}/{sector}: {files.join(', ')}.
+          </p>
+        ))}
+        {result.freeChainSectors.map(({ track, sector, files }) => (
+          <p className="d64-error" role="alert" key={`free-${track}/${sector}`}>
+            Chain sector {track}/{sector} is marked free in the BAM: {files.join(', ')}.
+          </p>
+        ))}
         {result.files.length === 0 ? <p>No directory entries.</p> : <div className="d64-table">
           <table>
             <thead><tr><th>Name</th><th>Type</th><th>Flags</th><th>Start T/S</th>

@@ -5,6 +5,29 @@ import { sectorOffset } from './d64.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('renders cross-linked and BAM-free chain sector warnings', async () => {
+  const bytes = new Uint8Array(174848);
+  const directory = sectorOffset(18, 1);
+  for (const [index, name] of [[0, 'FIRST'], [1, 'SECOND']]) {
+    const entry = directory + index * 32;
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    bytes[entry + 30] = 1;
+    bytes.fill(0xa0, entry + 5, entry + 21);
+    bytes.set(Array.from(name, (char) => char.charCodeAt(0)), entry + 5);
+  }
+  const bam = sectorOffset(18, 0);
+  bytes[bam + 4] = 1;
+  bytes[bam + 5] = 1;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  expect(await screen.findByText('Cross-linked sector 1/0: FIRST, SECOND.')).toBeInTheDocument();
+  expect(screen.getByText('Chain sector 1/0 is marked free in the BAM: FIRST, SECOND.'))
+    .toBeInTheDocument();
+});
+
 it('shows a BAM warning for inconsistent free counts', async () => {
   const bytes = new Uint8Array(174848);
   bytes[sectorOffset(18, 0) + 4] = 1;

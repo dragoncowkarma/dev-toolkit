@@ -49,7 +49,7 @@ function petscii(bytes) {
   }).join('').trimEnd();
 }
 
-function inspectChain(bytes, tracks, startTrack, startSector) {
+function inspectChain(bytes, tracks, startTrack, startSector, visitSector) {
   const visited = new Set();
   const sectorLimit = (tracks === 35 ? 174848 : 196608) / 256;
   let track = startTrack;
@@ -68,6 +68,7 @@ function inspectChain(bytes, tracks, startTrack, startSector) {
       return { chainBlocks: null, chainWarning: 'File chain exceeds the image sector count.' };
     }
     visited.add(offset);
+    visitSector(track, sector);
     track = bytes[offset];
     sector = bytes[offset + 1];
   }
@@ -115,6 +116,7 @@ export function inspectD64(input) {
     entry.track === 18 ? sum : sum + entry.free
   ), 0);
   const files = [];
+  const sectorOwners = new Map();
   const visited = new Set();
   let track = 18;
   let sector = 1;
@@ -141,23 +143,38 @@ export function inspectD64(input) {
       const entry = offset + index * 32;
       const type = bytes[entry + 2];
       if (type === 0) continue;
-      files.push({
+      const file = {
         type: FILE_TYPES[type & 7] ?? `Unknown (${type & 7})`,
         locked: Boolean(type & 0x40), closed: Boolean(type & 0x80),
         startTrack: bytes[entry + 3], startSector: bytes[entry + 4],
         name: petscii(bytes.subarray(entry + 5, entry + 21)),
         blocks: bytes[entry + 30] | (bytes[entry + 31] << 8),
-        ...inspectChain(bytes, tracks, bytes[entry + 3], bytes[entry + 4]),
-      });
+      };
+      Object.assign(file, inspectChain(bytes, tracks, file.startTrack, file.startSector,
+        (chainTrack, chainSector) => {
+          const key = `${chainTrack}/${chainSector}`;
+          if (!sectorOwners.has(key)) {
+            sectorOwners.set(key, { track: chainTrack, sector: chainSector, files: [] });
+          }
+          sectorOwners.get(key).files.push(file.name);
+        }));
+      files.push(file);
     }
     track = bytes[offset];
     sector = bytes[offset + 1];
   }
+  const crossLinkedSectors = [...sectorOwners.values()].filter((entry) => entry.files.length > 1);
+  // The standard BAM has allocation bitmaps only for tracks 1–35.
+  const freeChainSectors = [...sectorOwners.values()].filter(({ track, sector }) => (
+    track !== 18 && track <= 35 &&
+    (bytes[bam + 5 + (track - 1) * 4 + Math.floor(sector / 8)] & (1 << (sector % 8)))
+  ));
   return {
     tracks, hasErrorBytes, badSectors,
     name: petscii(bytes.subarray(bam + 0x90, bam + 0xa0)),
     id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
     dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),
     freeBlocks, totalFree, bamMismatches, bamWarning, files, directoryWarning,
+    crossLinkedSectors, freeChainSectors,
   };
 }
