@@ -140,6 +140,54 @@ describe('D64 parser', () => {
     });
   });
 
+  it('reports every shared chain sector, including valid prefixes of broken chains', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    for (const [index, name, start] of [[0, 'FIRST', 0], [1, 'SECOND', 1]]) {
+      const offset = entry + index * 32;
+      bytes[offset + 2] = 0x82;
+      bytes[offset + 3] = 1;
+      bytes[offset + 4] = start;
+      nameAt(bytes, offset + 5, name, 16);
+    }
+    bytes[sectorOffset(1, 0)] = 1;
+    bytes[sectorOffset(1, 0) + 1] = 1;
+    bytes[sectorOffset(1, 1)] = 1;
+    bytes[sectorOffset(1, 1) + 1] = 2;
+    bytes[sectorOffset(1, 2)] = 1;
+    bytes[sectorOffset(1, 2) + 1] = 1;
+    const result = inspectD64(bytes);
+    expect(result.crossLinkedSectors).toEqual([
+      { track: 1, sector: 1, files: ['FIRST', 'SECOND'] },
+      { track: 1, sector: 2, files: ['FIRST', 'SECOND'] },
+    ]);
+    expect(result.freeChainSectors).toEqual([]);
+  });
+
+  it('detects BAM-free chain sectors but excludes track 18 and extended tracks', () => {
+    const bytes = disk(196608);
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    bytes[entry + 4] = 9;
+    nameAt(bytes, entry + 5, 'FILE', 16);
+    bytes[sectorOffset(1, 9)] = 18;
+    bytes[sectorOffset(1, 9) + 1] = 2;
+    bytes[sectorOffset(18, 2)] = 36;
+    bytes[sectorOffset(18, 2) + 1] = 0;
+    const bam = sectorOffset(18, 0);
+    bytes[bam + 4] = 1;
+    bytes[bam + 6] = 2;
+    bytes[bam + 4 + 17 * 4] = 1;
+    bytes[bam + 5 + 17 * 4] = 4;
+    const result = inspectD64(bytes);
+    expect(result.bamWarning).toBe('');
+    expect(result.crossLinkedSectors).toEqual([]);
+    expect(result.freeChainSectors).toEqual([{ track: 1, sector: 9, files: ['FILE'] }]);
+    bytes[bam + 6] = 0;
+    expect(inspectD64(bytes).freeChainSectors).toEqual([]);
+  });
+
   it('reports loops and invalid file links without throwing', () => {
     const bytes = disk();
     const entry = sectorOffset(18, 1);
