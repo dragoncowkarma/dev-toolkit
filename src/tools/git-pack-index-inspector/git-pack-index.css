@@ -1,0 +1,20 @@
+.pack-index-tool {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 1.25rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pack-index-tool label { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.pack-index-tool input { color: var(--color-text); background: var(--color-surface); }
+.pack-index-table { overflow-x: auto; }
+.pack-index-table table { border-collapse: collapse; font-family: monospace; }
+.pack-index-table th, .pack-index-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+.pack-index-hash { overflow-wrap: anywhere; }
+.pack-index-error { color: var(--color-error-light); }
