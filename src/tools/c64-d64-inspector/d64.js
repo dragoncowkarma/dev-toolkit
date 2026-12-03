@@ -49,6 +49,31 @@ function petscii(bytes) {
   }).join('').trimEnd();
 }
 
+function inspectChain(bytes, tracks, startTrack, startSector) {
+  const visited = new Set();
+  const sectorLimit = (tracks === 35 ? 174848 : 196608) / 256;
+  let track = startTrack;
+  let sector = startSector;
+  while (track !== 0) {
+    let offset;
+    try {
+      offset = sectorOffset(track, sector, tracks);
+    } catch {
+      return { chainBlocks: null, chainWarning: `Invalid file link ${track}/${sector}.` };
+    }
+    if (visited.has(offset)) {
+      return { chainBlocks: null, chainWarning: `File chain loop at ${track}/${sector}.` };
+    }
+    if (visited.size >= sectorLimit) {
+      return { chainBlocks: null, chainWarning: 'File chain exceeds the image sector count.' };
+    }
+    visited.add(offset);
+    track = bytes[offset];
+    sector = bytes[offset + 1];
+  }
+  return { chainBlocks: visited.size, chainWarning: null };
+}
+
 /** Inspect a D64 image and its optional trailing sector error bytes. */
 export function inspectD64(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -122,6 +147,7 @@ export function inspectD64(input) {
         startTrack: bytes[entry + 3], startSector: bytes[entry + 4],
         name: petscii(bytes.subarray(entry + 5, entry + 21)),
         blocks: bytes[entry + 30] | (bytes[entry + 31] << 8),
+        ...inspectChain(bytes, tracks, bytes[entry + 3], bytes[entry + 4]),
       });
     }
     track = bytes[offset];

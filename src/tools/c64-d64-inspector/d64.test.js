@@ -117,9 +117,46 @@ describe('D64 parser', () => {
     const result = inspectD64(bytes);
     expect(result.files).toHaveLength(2);
     expect(result.files[0]).toEqual({ name: 'HELLO', type: 'PRG', locked: true, closed: true,
-      startTrack: 1, startSector: 3, blocks: 0x1234 });
+      startTrack: 1, startSector: 3, blocks: 0x1234, chainBlocks: 1, chainWarning: null });
     expect(result.files[1]).toMatchObject({ name: 'NEXT', type: 'SEQ', closed: false });
     expect(result.directoryWarning).toBe('');
+  });
+
+  it('counts complete file chains independently of declared blocks', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    bytes[entry + 4] = 0;
+    bytes[entry + 30] = 2;
+    bytes[sectorOffset(1, 0)] = 1;
+    bytes[sectorOffset(1, 0) + 1] = 1;
+    expect(inspectD64(bytes).files[0]).toMatchObject({
+      blocks: 2, chainBlocks: 2, chainWarning: null,
+    });
+    bytes[entry + 30] = 3;
+    expect(inspectD64(bytes).files[0]).toMatchObject({
+      blocks: 3, chainBlocks: 2, chainWarning: null,
+    });
+  });
+
+  it('reports loops and invalid file links without throwing', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    const first = sectorOffset(1, 0);
+    bytes[first] = 1;
+    expect(inspectD64(bytes).files[0]).toMatchObject({
+      chainBlocks: null, chainWarning: 'File chain loop at 1/0.',
+    });
+    bytes[first] = 36;
+    expect(inspectD64(bytes).files[0]).toMatchObject({
+      chainBlocks: null, chainWarning: 'Invalid file link 36/0.',
+    });
+    bytes[first] = 1;
+    bytes[first + 1] = 21;
+    expect(inspectD64(bytes).files[0].chainWarning).toBe('Invalid file link 1/21.');
   });
 
   it('reports loops, invalid links, and chains longer than 18 sectors', () => {
