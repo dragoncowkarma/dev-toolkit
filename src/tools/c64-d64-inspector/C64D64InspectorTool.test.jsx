@@ -5,6 +5,21 @@ import { sectorOffset } from './d64.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('shows REL metadata and errors without a spurious block mismatch', async () => {
+  const bytes = new Uint8Array(174848);
+  const entry = sectorOffset(18, 1);
+  bytes[entry + 2] = 0x84;
+  bytes[entry + 3] = 1;
+  bytes[entry + 0x15] = 2;
+  bytes[entry + 30] = 2;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  expect(await screen.findByText('Record length: 0; side sectors: 1')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Invalid REL record length 0.');
+});
+
 it('renders cross-linked and BAM-free chain sector warnings', async () => {
   const bytes = new Uint8Array(174848);
   const directory = sectorOffset(18, 1);

@@ -91,9 +91,21 @@ export default function C64D64InspectorTool() {
               <td>{file.name}</td><td>{file.type}</td>
               <td>{file.closed ? 'Closed' : 'Open'}{file.locked ? ', locked' : ''}</td>
               <td>{file.startTrack}/{file.startSector}</td><td>{file.blocks}
-                {(file.chainWarning || file.chainBlocks !== file.blocks) && (
+                {file.type === 'REL' && <>
+                  <p>Record length: {file.recordLength}; side sectors: {
+                    file.sideSectorBlocks ?? 'unknown'}</p>
+                  {file.recordLengthWarning && <p className="d64-error" role="alert">
+                    {file.recordLengthWarning}
+                  </p>}
+                  {file.sideSectorWarning && <p className="d64-error" role="alert">
+                    {file.sideSectorWarning}
+                  </p>}
+                </>}
+                {(file.chainWarning || (file.sideSectorBlocks !== null &&
+                  file.chainBlocks + (file.sideSectorBlocks ?? 0) !== file.blocks)) && (
                   <p className="d64-error" role="alert">
-                    {file.chainWarning || `File chain contains ${file.chainBlocks} blocks; ` +
+                    {file.chainWarning || `File chain contains ${
+                      file.chainBlocks + (file.sideSectorBlocks ?? 0)} blocks; ` +
                       `directory declares ${file.blocks}.`}
                   </p>
                 )}
