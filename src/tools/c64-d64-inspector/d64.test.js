@@ -140,6 +140,56 @@ describe('D64 parser', () => {
     });
   });
 
+  it('inspects REL side sectors and includes them in BAM allocation checks', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x84;
+    bytes[entry + 3] = 1;
+    nameAt(bytes, entry + 5, 'RELFILE', 16);
+    bytes[entry + 0x15] = 2;
+    bytes[entry + 0x16] = 1;
+    bytes[entry + 0x17] = 80;
+    bytes[sectorOffset(2, 1)] = 2;
+    bytes[sectorOffset(2, 1) + 1] = 2;
+    const bam = sectorOffset(18, 0);
+    bytes[bam + 8] = 1;
+    bytes[bam + 9] = 4;
+    const result = inspectD64(bytes);
+    expect(result.files[0]).toMatchObject({ recordLength: 80, recordLengthWarning: null,
+      sideSectorTrack: 2, sideSectorSector: 1, sideSectorBlocks: 2, sideSectorWarning: null });
+    expect(result.freeChainSectors).toEqual([{ track: 2, sector: 2, files: ['RELFILE'] }]);
+  });
+
+  it('reports invalid REL links, loops and zero record lengths', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x84;
+    bytes[entry + 0x15] = 36;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ recordLengthWarning:
+      'Invalid REL record length 0.', sideSectorBlocks: null,
+    sideSectorWarning: 'Invalid side-sector link 36/0.' });
+    bytes[entry + 0x15] = 2;
+    bytes[sectorOffset(2, 0)] = 2;
+    expect(inspectD64(bytes).files[0].sideSectorWarning).toBe('Side-sector chain loop at 2/0.');
+    bytes[entry + 0x15] = 0;
+    expect(inspectD64(bytes).files[0].sideSectorWarning).toBe('Invalid side-sector link 0/0.');
+  });
+
+  it('detects a REL side sector shared with another file', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x84;
+    nameAt(bytes, entry + 5, 'RELFILE', 16);
+    bytes[entry + 0x15] = 2;
+    bytes[entry + 0x17] = 10;
+    bytes[entry + 34] = 0x82;
+    bytes[entry + 35] = 2;
+    nameAt(bytes, entry + 37, 'OTHER', 16);
+    expect(inspectD64(bytes).crossLinkedSectors).toEqual([
+      { track: 2, sector: 0, files: ['RELFILE', 'OTHER'] },
+    ]);
+  });
+
   it('reports every shared chain sector, including valid prefixes of broken chains', () => {
     const bytes = disk();
     const entry = sectorOffset(18, 1);

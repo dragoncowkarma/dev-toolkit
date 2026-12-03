@@ -150,14 +150,29 @@ export function inspectD64(input) {
         name: petscii(bytes.subarray(entry + 5, entry + 21)),
         blocks: bytes[entry + 30] | (bytes[entry + 31] << 8),
       };
+      const recordSector = (chainTrack, chainSector) => {
+        const key = `${chainTrack}/${chainSector}`;
+        if (!sectorOwners.has(key)) {
+          sectorOwners.set(key, { track: chainTrack, sector: chainSector, files: [] });
+        }
+        sectorOwners.get(key).files.push(file.name);
+      };
       Object.assign(file, inspectChain(bytes, tracks, file.startTrack, file.startSector,
-        (chainTrack, chainSector) => {
-          const key = `${chainTrack}/${chainSector}`;
-          if (!sectorOwners.has(key)) {
-            sectorOwners.set(key, { track: chainTrack, sector: chainSector, files: [] });
-          }
-          sectorOwners.get(key).files.push(file.name);
-        }));
+        recordSector));
+      if (file.type === 'REL') {
+        file.sideSectorTrack = bytes[entry + 0x15];
+        file.sideSectorSector = bytes[entry + 0x16];
+        file.recordLength = bytes[entry + 0x17];
+        file.recordLengthWarning = file.recordLength === 0 ? 'Invalid REL record length 0.' : null;
+        const sideChain = file.sideSectorTrack === 0
+          ? { chainBlocks: null, chainWarning: 'Invalid side-sector link 0/' +
+              `${file.sideSectorSector}.` }
+          : inspectChain(bytes, tracks, file.sideSectorTrack, file.sideSectorSector, recordSector);
+        file.sideSectorBlocks = sideChain.chainBlocks;
+        file.sideSectorWarning = sideChain.chainWarning
+          ?.replace('file link', 'side-sector link').replace('File chain', 'Side-sector chain')
+          ?? null;
+      }
       files.push(file);
     }
     track = bytes[offset];
