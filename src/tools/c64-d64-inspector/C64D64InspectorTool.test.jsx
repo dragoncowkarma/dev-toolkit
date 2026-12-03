@@ -5,6 +5,17 @@ import { sectorOffset } from './d64.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('shows a BAM warning for inconsistent free counts', async () => {
+  const bytes = new Uint8Array(174848);
+  bytes[sectorOffset(18, 0) + 4] = 1;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('BAM free counts');
+  expect(screen.getByRole('alert')).toHaveTextContent('track(s): 1');
+});
+
 it('loads a directory and clears old results on a new invalid inspection', async () => {
   const bytes = new Uint8Array(174848);
   const entry = sectorOffset(18, 1);

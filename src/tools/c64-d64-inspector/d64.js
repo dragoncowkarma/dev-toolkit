@@ -73,6 +73,19 @@ export function inspectD64(input) {
   const freeBlocks = Array.from({ length: 35 }, (_, index) => ({
     track: index + 1, free: bytes[bam + 4 + index * 4],
   }));
+  const bamMismatches = freeBlocks.flatMap(({ track, free }) => {
+    const sectorCount = sectorsOnTrack(track);
+    const bitmapOffset = bam + 5 + (track - 1) * 4;
+    let bitmapFree = 0;
+    for (let sector = 0; sector < sectorCount; sector += 1) {
+      bitmapFree += (bytes[bitmapOffset + Math.floor(sector / 8)] >> (sector % 8)) & 1;
+    }
+    return free !== bitmapFree || free > sectorCount
+      ? [{ track, free, bitmapFree, sectorCount }] : [];
+  });
+  const bamWarning = bamMismatches.length
+    ? `BAM free counts disagree with allocation bitmaps on track(s): ${
+      bamMismatches.map(({ track }) => track).join(', ')}.` : '';
   const totalFree = freeBlocks.reduce((sum, entry) => (
     entry.track === 18 ? sum : sum + entry.free
   ), 0);
@@ -119,6 +132,6 @@ export function inspectD64(input) {
     name: petscii(bytes.subarray(bam + 0x90, bam + 0xa0)),
     id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
     dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),
-    freeBlocks, totalFree, files, directoryWarning,
+    freeBlocks, totalFree, bamMismatches, bamWarning, files, directoryWarning,
   };
 }
