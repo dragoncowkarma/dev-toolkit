@@ -9,6 +9,16 @@ vi.mock('./wonderswan.utils.js', () => ({
 }));
 
 describe('WonderSwan inspector', () => {
+  it('cancels an in-flight read on unmount', () => {
+    inspectRom.mockReturnValueOnce(new Promise(() => {}));
+    const { unmount } = render(<WonderSwanRomHeaderInspectorTool />);
+    fireEvent.click(screen.getByRole('button', { name: 'Load sample ROM' }));
+    const isCancelled = inspectRom.mock.calls.at(-1)[1];
+    expect(isCancelled()).toBe(false);
+    unmount();
+    expect(isCancelled()).toBe(true);
+  });
+
   it('clears loading and ignores a read that completes after clearing', async () => {
     let finish;
     inspectRom.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
