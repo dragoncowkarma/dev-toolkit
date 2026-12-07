@@ -328,6 +328,8 @@ describe('D64 parser', () => {
     const result = inspectD64(bytes);
     expect(result.files[0].chainWarning).toMatch(/VLIR record 0: File chain loop at 1\/2/);
     expect(result.files[0].chainBlocks).toBeNull();
+    expect(result.ownershipIncomplete).toBe(true);
+    expect(result.orphanSectors).toEqual([]);
     expect(result.freeChainSectors).toContainEqual({ track: 1, sector: 4, files: ['GEOS'] });
   });
 

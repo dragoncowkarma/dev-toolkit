@@ -141,5 +141,5 @@ it('renders a bounded orphan summary', async () => {
     target: { files: [new File([bytes], 'disk.d64')] },
   });
   expect(await screen.findByText(/BAM-allocated sectors with no owner: 681/))
-    .toHaveTextContent('1/0, 1/1');
+    .toHaveTextContent('1/0, 1/1, 1/2, 1/3, 1/4, 1/5, 1/6, 1/7, 1/8, 1/9, …');
 });
