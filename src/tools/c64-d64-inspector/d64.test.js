@@ -160,6 +160,22 @@ describe('D64 parser', () => {
     expect(result.freeChainSectors).toEqual([{ track: 2, sector: 2, files: ['RELFILE'] }]);
   });
 
+  it('inspects REL metadata when the GEOS type byte is nonzero', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x84;
+    bytes[entry + 3] = 1;
+    bytes[entry + 0x15] = 2;
+    bytes[entry + 0x16] = 1;
+    bytes[entry + 0x17] = 80;
+    bytes[entry + 0x18] = 6;
+    const file = inspectD64(bytes).files[0];
+    expect(file).toMatchObject({ type: 'REL', chainBlocks: 1, chainWarning: null,
+      sideSectorTrack: 2, sideSectorSector: 1, recordLength: 80,
+      sideSectorBlocks: 1, sideSectorWarning: null });
+    expect(file).not.toHaveProperty('geos');
+  });
+
   it('reports invalid REL links, loops and zero record lengths', () => {
     const bytes = disk();
     const entry = sectorOffset(18, 1);
