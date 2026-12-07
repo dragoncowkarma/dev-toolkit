@@ -45,6 +45,12 @@ export default function C64D64InspectorTool() {
           <dd>{result.tracks} tracks{result.hasErrorBytes && ', with error bytes'}</dd>
           <dt>Blocks free</dt><dd>{result.totalFree} (excluding track 18)</dd>
         </dl>
+        {result.orphanSectors.length > 0 && <p className="d64-error" role="alert">
+          BAM-allocated sectors with no owner: {result.orphanSectors.length} ({
+            result.orphanSectors.slice(0, 10).map(({ track, sector }) => `${track}/${sector}`)
+              .join(', ')}{result.orphanSectors.length > 10 ? ', …' : ''}).
+        </p>}
+        {result.ownershipIncomplete && <p>Orphan detection unavailable: ownership is incomplete.</p>}
         {result.bamWarning && <p className="d64-error" role="alert">{result.bamWarning}</p>}
         {result.tracks === 40 && <p>Free counts cover the standard BAM tracks 1–35.</p>}
         <details>
@@ -104,7 +110,7 @@ export default function C64D64InspectorTool() {
                     {file.sideSectorWarning}
                   </p>}
                 </>}
-                {(file.chainWarning || (file.sideSectorBlocks !== null &&
+                {(file.chainWarning || (file.chainBlocks !== null && file.sideSectorBlocks !== null &&
                   file.chainBlocks + (file.sideSectorBlocks ?? 0) !== file.blocks)) && (
                   <p className="d64-error" role="alert">
                     {file.chainWarning || `File chain contains ${
