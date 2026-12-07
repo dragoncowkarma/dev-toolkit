@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import C64D64InspectorTool from './C64D64InspectorTool.jsx';
 import { sectorOffset } from './d64.js';
@@ -18,6 +18,28 @@ it('shows REL metadata and errors without a spurious block mismatch', async () =
   });
   expect(await screen.findByText('Record length: 0; side sectors: 1')).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('Invalid REL record length 0.');
+});
+
+it('displays GEOS metadata and a VLIR record warning in the directory', async () => {
+  const bytes = new Uint8Array(174848);
+  const entry = sectorOffset(18, 1);
+  bytes[entry + 2] = 0x82;
+  bytes[entry + 3] = 1;
+  bytes.fill(0xa0, entry + 5, entry + 21);
+  bytes.set([71, 69, 79, 83], entry + 5);
+  bytes[entry + 21] = 1;
+  bytes[entry + 22] = 1;
+  bytes[entry + 23] = 1;
+  bytes[entry + 24] = 6;
+  bytes[sectorOffset(1, 0) + 2] = 36;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  const row = (await screen.findByText('GEOS')).closest('tr');
+  expect(within(row).getByText('VLIR')).toBeInTheDocument();
+  expect(within(row).getByText('6')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('VLIR record 0: Invalid file link 36/0');
 });
 
 it('renders cross-linked and BAM-free chain sector warnings', async () => {

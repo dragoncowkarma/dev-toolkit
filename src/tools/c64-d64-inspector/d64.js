@@ -75,6 +75,48 @@ function inspectChain(bytes, tracks, startTrack, startSector, visitSector) {
   return { chainBlocks: visited.size, chainWarning: null };
 }
 
+function inspectGeos(bytes, tracks, file, visitSector) {
+  const warnings = [];
+  let blocks = 0;
+  const visitBlock = (track, sector, label) => {
+    try {
+      const offset = sectorOffset(track, sector, tracks);
+      visitSector(track, sector);
+      blocks += 1;
+      return offset;
+    } catch {
+      warnings.push(`Invalid ${label} ${track}/${sector}.`);
+      return null;
+    }
+  };
+  visitBlock(file.geos.infoTrack, file.geos.infoSector, 'GEOS info block');
+  if (file.geos.structure === 1) {
+    const index = visitBlock(file.startTrack, file.startSector, 'VLIR index block');
+    if (index !== null) {
+      for (let record = 0; record < 127; record += 1) {
+        const track = bytes[index + 2 + record * 2];
+        const sector = bytes[index + 3 + record * 2];
+        if (track === 0) {
+          if (sector !== 0 && sector !== 255) {
+            warnings.push(`Invalid VLIR record ${record} link ${track}/${sector}.`);
+          }
+          continue;
+        }
+        const chain = inspectChain(bytes, tracks, track, sector, visitSector);
+        if (chain.chainWarning) warnings.push(`VLIR record ${record}: ${chain.chainWarning}`);
+        else blocks += chain.chainBlocks;
+      }
+    }
+  } else if (file.geos.structure === 0) {
+    const chain = inspectChain(bytes, tracks, file.startTrack, file.startSector, visitSector);
+    if (chain.chainWarning) warnings.push(chain.chainWarning);
+    else blocks += chain.chainBlocks;
+  } else {
+    warnings.push(`Unknown GEOS structure ${file.geos.structure}.`);
+  }
+  return { chainBlocks: warnings.length ? null : blocks, chainWarning: warnings.join(' ') || null };
+}
+
 /** Inspect a D64 image and its optional trailing sector error bytes. */
 export function inspectD64(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -150,6 +192,13 @@ export function inspectD64(input) {
         name: petscii(bytes.subarray(entry + 5, entry + 21)),
         blocks: bytes[entry + 30] | (bytes[entry + 31] << 8),
       };
+      const geosType = bytes[entry + 24];
+      if (file.type !== 'REL' && geosType) {
+        file.geos = {
+          infoTrack: bytes[entry + 21], infoSector: bytes[entry + 22],
+          structure: bytes[entry + 23], type: geosType,
+        };
+      }
       const recordSector = (chainTrack, chainSector) => {
         const key = `${chainTrack}/${chainSector}`;
         if (!sectorOwners.has(key)) {
@@ -157,8 +206,9 @@ export function inspectD64(input) {
         }
         sectorOwners.get(key).files.push(file.name);
       };
-      Object.assign(file, inspectChain(bytes, tracks, file.startTrack, file.startSector,
-        recordSector));
+      Object.assign(file, file.geos
+        ? inspectGeos(bytes, tracks, file, recordSector)
+        : inspectChain(bytes, tracks, file.startTrack, file.startSector, recordSector));
       if (file.type === 'REL') {
         file.sideSectorTrack = bytes[entry + 0x15];
         file.sideSectorSector = bytes[entry + 0x16];
