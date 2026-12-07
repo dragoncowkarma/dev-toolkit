@@ -49,6 +49,22 @@ function petscii(bytes) {
   }).join('').trimEnd();
 }
 
+function inspectHeader(bytes, bam) {
+  const fields = [
+    { field: 'Directory start link', offset: 0x00, expected: [18, 1] },
+    { field: 'DOS version', offset: 0x02, expected: [0x41] },
+    { field: 'Disk name padding', offset: 0xa0, expected: [0xa0, 0xa0] },
+    { field: 'Disk ID padding', offset: 0xa4, expected: [0xa0] },
+    { field: 'DOS type', offset: 0xa5, expected: [0x32, 0x41] },
+    { field: 'DOS type padding', offset: 0xa7, expected: [0xa0, 0xa0, 0xa0, 0xa0] },
+  ];
+  return fields.flatMap(({ field, offset, expected }) => {
+    const observed = Array.from(bytes.subarray(bam + offset, bam + offset + expected.length));
+    return observed.some((value, index) => value !== expected[index])
+      ? [{ field, offset, observed, expected }] : [];
+  });
+}
+
 function inspectChain(bytes, tracks, startTrack, startSector, visitSector) {
   const visited = new Set();
   const sectorLimit = (tracks === 35 ? 174848 : 196608) / 256;
@@ -256,7 +272,8 @@ export function inspectD64(input) {
     name: petscii(bytes.subarray(bam + 0x90, bam + 0xa0)),
     id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
     dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),
-    freeBlocks, totalFree, bamMismatches, bamWarning, files, directoryWarning,
+    freeBlocks, totalFree, bamMismatches, bamWarning, headerWarnings: inspectHeader(bytes, bam),
+    files, directoryWarning,
     crossLinkedSectors, freeChainSectors, orphanSectors, ownershipIncomplete,
   };
 }

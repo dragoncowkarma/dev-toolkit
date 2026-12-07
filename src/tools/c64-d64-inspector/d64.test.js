@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { inspectD64, sectorOffset, sectorsOnTrack } from './d64.js';
 
 function disk(size = 174848) {
-  return new Uint8Array(size);
+  const bytes = new Uint8Array(size);
+  const bam = sectorOffset(18, 0);
+  bytes.set([18, 1, 0x41], bam);
+  bytes.fill(0xa0, bam + 0xa0, bam + 0xa2);
+  bytes[bam + 0xa4] = 0xa0;
+  bytes.set([0x32, 0x41], bam + 0xa5);
+  bytes.fill(0xa0, bam + 0xa7, bam + 0xab);
+  return bytes;
 }
 
 function nameAt(bytes, offset, name, length) {
@@ -11,6 +18,26 @@ function nameAt(bytes, offset, name, length) {
 }
 
 describe('D64 parser', () => {
+  it('accepts valid headers and extended BAM data on 40-track images', () => {
+    expect(inspectD64(disk()).headerWarnings).toEqual([]);
+    const bytes = disk(196608);
+    bytes.fill(0x55, sectorOffset(18, 0) + 0xac, sectorOffset(18, 0) + 0xc0);
+    expect(inspectD64(bytes).headerWarnings).toEqual([]);
+  });
+
+  it.each([
+    ['DOS version', 0x02, [0x42], [0x41]],
+    ['DOS type', 0xa5, [0x33, 0x41], [0x32, 0x41]],
+    ['Disk name padding', 0xa0, [0, 0xa0], [0xa0, 0xa0]],
+    ['Disk ID padding', 0xa4, [0], [0xa0]],
+    ['DOS type padding', 0xa7, [0, 0xa0, 0xa0, 0xa0], [0xa0, 0xa0, 0xa0, 0xa0]],
+    ['Directory start link', 0, [18, 2], [18, 1]],
+  ])('reports an invalid %s without throwing', (field, offset, observed, expected) => {
+    const bytes = disk();
+    bytes.set(observed, sectorOffset(18, 0) + offset);
+    expect(inspectD64(bytes).headerWarnings).toEqual([{ field, offset, observed, expected }]);
+  });
+
   it('accepts only the four supported image sizes', () => {
     for (const size of [174848, 175531, 196608, 197376]) {
       expect(inspectD64(disk(size)).tracks).toBe(size < 196608 ? 35 : 40);

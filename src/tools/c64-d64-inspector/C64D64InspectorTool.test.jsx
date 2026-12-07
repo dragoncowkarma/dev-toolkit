@@ -5,8 +5,32 @@ import { sectorOffset } from './d64.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-it('shows REL metadata and errors without a spurious block mismatch', async () => {
+function disk() {
   const bytes = new Uint8Array(174848);
+  const bam = sectorOffset(18, 0);
+  bytes.set([18, 1, 0x41], bam);
+  bytes.fill(0xa0, bam + 0xa0, bam + 0xa2);
+  bytes[bam + 0xa4] = 0xa0;
+  bytes.set([0x32, 0x41], bam + 0xa5);
+  bytes.fill(0xa0, bam + 0xa7, bam + 0xab);
+  return bytes;
+}
+
+it('renders a header warning with observed and expected values', async () => {
+  const bytes = disk();
+  bytes[sectorOffset(18, 0) + 2] = 0x42;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  expect(await screen.findByText(
+    'DOS version: observed 0x42; expected 0x41.',
+  )).toHaveAttribute('role', 'alert');
+  expect(screen.getByText(/BAM-allocated sectors with no owner/)).toHaveAttribute('role', 'alert');
+});
+
+it('shows REL metadata and errors without a spurious block mismatch', async () => {
+  const bytes = disk();
   const entry = sectorOffset(18, 1);
   bytes[entry + 2] = 0x84;
   bytes[entry + 3] = 1;
@@ -21,7 +45,7 @@ it('shows REL metadata and errors without a spurious block mismatch', async () =
 });
 
 it('displays GEOS metadata and a VLIR record warning in the directory', async () => {
-  const bytes = new Uint8Array(174848);
+  const bytes = disk();
   const entry = sectorOffset(18, 1);
   bytes[entry + 2] = 0x82;
   bytes[entry + 3] = 1;
@@ -43,7 +67,7 @@ it('displays GEOS metadata and a VLIR record warning in the directory', async ()
 });
 
 it('renders cross-linked and BAM-free chain sector warnings', async () => {
-  const bytes = new Uint8Array(174848);
+  const bytes = disk();
   const directory = sectorOffset(18, 1);
   for (const [index, name] of [[0, 'FIRST'], [1, 'SECOND']]) {
     const entry = directory + index * 32;
@@ -66,7 +90,7 @@ it('renders cross-linked and BAM-free chain sector warnings', async () => {
 });
 
 it('shows a BAM warning for inconsistent free counts', async () => {
-  const bytes = new Uint8Array(174848);
+  const bytes = disk();
   bytes[sectorOffset(18, 0) + 4] = 1;
   render(<C64D64InspectorTool />);
   fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
@@ -76,7 +100,7 @@ it('shows a BAM warning for inconsistent free counts', async () => {
 });
 
 it('shows warnings for mismatched and broken file chains', async () => {
-  const bytes = new Uint8Array(174848);
+  const bytes = disk();
   const entry = sectorOffset(18, 1);
   bytes[entry + 2] = 0x82;
   bytes[entry + 3] = 1;
@@ -95,7 +119,7 @@ it('shows warnings for mismatched and broken file chains', async () => {
 });
 
 it('loads a directory and clears old results on a new invalid inspection', async () => {
-  const bytes = new Uint8Array(174848);
+  const bytes = disk();
   const entry = sectorOffset(18, 1);
   bytes[entry + 2] = 0x82;
   bytes.fill(0xa0, entry + 5, entry + 21);

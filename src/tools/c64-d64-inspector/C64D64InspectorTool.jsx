@@ -2,6 +2,10 @@ import { useRef, useState } from 'react';
 import { inspectD64 } from './d64.js';
 import './c64-d64-inspector.css';
 
+const formatBytes = (bytes) => bytes.map((byte) => (
+  `0x${byte.toString(16).padStart(2, '0').toUpperCase()}`
+)).join(' ');
+
 /** Render a local D64 image inspector. */
 export default function C64D64InspectorTool() {
   const [result, setResult] = useState(null);
@@ -53,6 +57,11 @@ export default function C64D64InspectorTool() {
         {result.ownershipIncomplete &&
           <p>Orphan detection unavailable: ownership is incomplete.</p>}
         {result.bamWarning && <p className="d64-error" role="alert">{result.bamWarning}</p>}
+        {result.headerWarnings.map(({ field, offset, observed, expected }) => (
+          <p className="d64-error" role="alert" key={offset}>
+            {field}: observed {formatBytes(observed)}; expected {formatBytes(expected)}.
+          </p>
+        ))}
         {result.tracks === 40 && <p>Free counts cover the standard BAM tracks 1–35.</p>}
         <details>
           <summary>Free blocks per track</summary>
