@@ -160,6 +160,7 @@ export function inspectD64(input) {
   const files = [];
   const sectorOwners = new Map();
   const visited = new Set();
+  let ownershipIncomplete = badSectors.length > 0;
   let track = 18;
   let sector = 1;
   let directoryWarning = '';
@@ -209,6 +210,7 @@ export function inspectD64(input) {
       Object.assign(file, file.geos
         ? inspectGeos(bytes, tracks, file, recordSector)
         : inspectChain(bytes, tracks, file.startTrack, file.startSector, recordSector));
+      if (file.chainWarning || (type & 7) > 4) ownershipIncomplete = true;
       if (file.type === 'REL') {
         file.sideSectorTrack = bytes[entry + 0x15];
         file.sideSectorSector = bytes[entry + 0x16];
@@ -218,6 +220,7 @@ export function inspectD64(input) {
           ? { chainBlocks: null, chainWarning: 'Invalid side-sector link 0/' +
               `${file.sideSectorSector}.` }
           : inspectChain(bytes, tracks, file.sideSectorTrack, file.sideSectorSector, recordSector);
+        if (sideChain.chainWarning) ownershipIncomplete = true;
         file.sideSectorBlocks = sideChain.chainBlocks;
         file.sideSectorWarning = sideChain.chainWarning
           ?.replace('file link', 'side-sector link').replace('File chain', 'Side-sector chain')
@@ -227,6 +230,20 @@ export function inspectD64(input) {
     }
     track = bytes[offset];
     sector = bytes[offset + 1];
+  }
+  if (directoryWarning) ownershipIncomplete = true;
+  const orphanSectors = [];
+  if (!ownershipIncomplete) {
+    for (let orphanTrack = 1; orphanTrack <= 35; orphanTrack += 1) {
+      for (let orphanSector = 0; orphanSector < sectorsOnTrack(orphanTrack); orphanSector += 1) {
+        const key = `${orphanTrack}/${orphanSector}`;
+        const bitmap = bytes[bam + 5 + (orphanTrack - 1) * 4 + Math.floor(orphanSector / 8)];
+        if (!(bitmap & (1 << (orphanSector % 8))) && key !== '18/0' &&
+            !visited.has(key) && !sectorOwners.has(key)) {
+          orphanSectors.push({ track: orphanTrack, sector: orphanSector });
+        }
+      }
+    }
   }
   const crossLinkedSectors = [...sectorOwners.values()].filter((entry) => entry.files.length > 1);
   // The standard BAM has allocation bitmaps only for tracks 1–35.
@@ -240,6 +257,6 @@ export function inspectD64(input) {
     id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
     dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),
     freeBlocks, totalFree, bamMismatches, bamWarning, files, directoryWarning,
-    crossLinkedSectors, freeChainSectors,
+    crossLinkedSectors, freeChainSectors, orphanSectors, ownershipIncomplete,
   };
 }

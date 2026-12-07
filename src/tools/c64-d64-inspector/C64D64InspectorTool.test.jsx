@@ -17,7 +17,7 @@ it('shows REL metadata and errors without a spurious block mismatch', async () =
     target: { files: [new File([bytes], 'disk.d64')] },
   });
   expect(await screen.findByText('Record length: 0; side sectors: 1')).toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('Invalid REL record length 0.');
+  expect(screen.getByText('Invalid REL record length 0.')).toHaveAttribute('role', 'alert');
 });
 
 it('displays GEOS metadata and a VLIR record warning in the directory', async () => {
@@ -72,8 +72,7 @@ it('shows a BAM warning for inconsistent free counts', async () => {
   fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
     target: { files: [new File([bytes], 'disk.d64')] },
   });
-  expect(await screen.findByRole('alert')).toHaveTextContent('BAM free counts');
-  expect(screen.getByRole('alert')).toHaveTextContent('track(s): 1');
+  expect(await screen.findByText(/BAM free counts/)).toHaveTextContent('track(s): 1');
 });
 
 it('shows warnings for mismatched and broken file chains', async () => {
@@ -133,4 +132,14 @@ it('ignores an older read that finishes after a newer selection', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Unsupported D64 image size');
   expect(screen.queryByText('Disk information')).not.toBeInTheDocument();
   vi.unstubAllGlobals();
+});
+
+it('renders a bounded orphan summary', async () => {
+  const bytes = new Uint8Array(174848);
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  expect(await screen.findByText(/BAM-allocated sectors with no owner: 681/))
+    .toHaveTextContent('1/0, 1/1, 1/2, 1/3, 1/4, 1/5, 1/6, 1/7, 1/8, 1/9, …');
 });

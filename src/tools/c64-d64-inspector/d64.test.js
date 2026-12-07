@@ -328,6 +328,8 @@ describe('D64 parser', () => {
     const result = inspectD64(bytes);
     expect(result.files[0].chainWarning).toMatch(/VLIR record 0: File chain loop at 1\/2/);
     expect(result.files[0].chainBlocks).toBeNull();
+    expect(result.ownershipIncomplete).toBe(true);
+    expect(result.orphanSectors).toEqual([]);
     expect(result.freeChainSectors).toContainEqual({ track: 1, sector: 4, files: ['GEOS'] });
   });
 
@@ -388,5 +390,69 @@ describe('D64 parser', () => {
       bytes[offset + 1] = sector === 18 ? 0 : sector + 1;
     }
     expect(inspectD64(bytes).directoryWarning).toMatch(/18-sector limit/);
+  });
+});
+
+function emptyAllocatedDisk() {
+  const bytes = disk();
+  const bam = sectorOffset(18, 0);
+  for (let track = 1; track <= 35; track += 1) {
+    const offset = bam + 4 + (track - 1) * 4;
+    bytes[offset] = sectorsOnTrack(track);
+    for (let sector = 0; sector < sectorsOnTrack(track); sector += 1) {
+      bytes[offset + 1 + Math.floor(sector / 8)] |= 1 << (sector % 8);
+    }
+  }
+  return bytes;
+}
+
+function allocate(bytes, track, sector) {
+  const offset = sectorOffset(18, 0) + 4 + (track - 1) * 4;
+  bytes[offset] -= 1;
+  bytes[offset + 1 + Math.floor(sector / 8)] &= ~(1 << (sector % 8));
+}
+
+describe('BAM orphan detection', () => {
+  it('reports only unowned allocated sectors, excluding the directory and BAM', () => {
+    const bytes = emptyAllocatedDisk();
+    allocate(bytes, 18, 0);
+    allocate(bytes, 18, 1);
+    expect(inspectD64(bytes).orphanSectors).toEqual([]);
+    allocate(bytes, 1, 4);
+    expect(inspectD64(bytes).orphanSectors).toEqual([{ track: 1, sector: 4 }]);
+  });
+
+  it('suppresses orphan claims when a chain is broken or unsupported', () => {
+    const bytes = emptyAllocatedDisk();
+    allocate(bytes, 1, 4);
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    bytes[sectorOffset(1, 0)] = 36;
+    expect(inspectD64(bytes)).toMatchObject({ orphanSectors: [], ownershipIncomplete: true });
+    bytes[entry + 2] = 0x85;
+    expect(inspectD64(bytes)).toMatchObject({ orphanSectors: [], ownershipIncomplete: true });
+  });
+
+  it('owns REL data and side sectors and GEOS info, index and record chains', () => {
+    const bytes = emptyAllocatedDisk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x84;
+    bytes[entry + 3] = 1;
+    bytes[entry + 0x15] = 2;
+    bytes[entry + 0x17] = 80;
+    const geos = entry + 32;
+    bytes[geos + 2] = 0x83;
+    bytes[geos + 3] = 3;
+    bytes[geos + 0x15] = 4;
+    bytes[geos + 0x17] = 1;
+    bytes[geos + 0x18] = 6;
+    bytes[sectorOffset(3, 0) + 2] = 5;
+    bytes[sectorOffset(5, 0)] = 5;
+    bytes[sectorOffset(5, 0) + 1] = 1;
+    for (const [track, sector] of [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [5, 1]]) {
+      allocate(bytes, track, sector);
+    }
+    expect(inspectD64(bytes)).toMatchObject({ orphanSectors: [], ownershipIncomplete: false });
   });
 });
