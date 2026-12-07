@@ -305,9 +305,36 @@ describe('D64 parser', () => {
     const bytes = vlirDisk();
     bytes[sectorOffset(1, 3)] = 1;
     bytes[sectorOffset(1, 3) + 1] = 2;
+    const index = sectorOffset(1, 0);
+    bytes[index + 4] = 1;
+    bytes[index + 5] = 4;
+    bytes[sectorOffset(18, 0) + 5] = 1 << 4;
     const result = inspectD64(bytes);
     expect(result.files[0].chainWarning).toMatch(/VLIR record 0: File chain loop at 1\/2/);
     expect(result.files[0].chainBlocks).toBeNull();
+    expect(result.freeChainSectors).toContainEqual({ track: 1, sector: 4, files: ['GEOS'] });
+  });
+
+  it('detects record sectors shared with another file', () => {
+    const bytes = vlirDisk();
+    const second = sectorOffset(18, 1) + 32;
+    bytes[second + 2] = 0x82;
+    bytes[second + 3] = 1;
+    bytes[second + 4] = 3;
+    nameAt(bytes, second + 5, 'OTHER', 16);
+    expect(inspectD64(bytes).crossLinkedSectors).toContainEqual({
+      track: 1, sector: 3, files: ['GEOS', 'OTHER'],
+    });
+  });
+
+  it('counts GEOS sequential data and its info block', () => {
+    const bytes = vlirDisk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 23] = 0;
+    bytes[entry + 30] = 2;
+    expect(inspectD64(bytes).files[0]).toMatchObject({
+      geos: { type: 6, structure: 0 }, chainBlocks: 2, chainWarning: null,
+    });
   });
 
   it('reports out-of-range and invalid VLIR record links without throwing', () => {
