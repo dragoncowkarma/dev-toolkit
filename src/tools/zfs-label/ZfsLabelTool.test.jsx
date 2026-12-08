@@ -4,18 +4,18 @@ import ZfsLabelTool from './ZfsLabelTool.jsx';
 
 afterEach(cleanup);
 
-it('shows alerts for empty, short, and non-ZFS hex input', () => {
+it('shows alerts for empty, short, and non-ZFS hex input', async () => {
   render(<ZfsLabelTool />);
   const input = screen.getByLabelText(/paste label hex/i);
   const button = screen.getByRole('button', { name: /inspect hex/i });
   fireEvent.click(button);
-  expect(screen.getByRole('alert')).toHaveTextContent(/empty/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/empty/i);
   fireEvent.change(input, { target: { value: '00' } });
   fireEvent.click(button);
-  expect(screen.getByRole('alert')).toHaveTextContent(/short/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/short/i);
   fireEvent.change(input, { target: { value: '00'.repeat(256 * 1024) } });
   fireEvent.click(button);
-  expect(screen.getByRole('alert')).toHaveTextContent(/ZFS/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/ZFS/i);
 });
 
 it('ignores a file read after newer hex input', async () => {
