@@ -29,7 +29,7 @@ describe('Saturn header', () => {
     const result = await readSaturnHeader(file);
     expect(slice.mock.calls).toEqual([[0, 16], [0, 256]]);
     expect(result).toMatchObject({
-      magic: 'SEGA SEGASATURN', maker: 'SEGA', product: 'T-12345', version: 'V1.000',
+      valid: true, magic: 'SEGA SEGASATURN', maker: 'SEGA', product: 'T-12345', version: 'V1.000',
       date: '19961122', device: 'CD-1/1', title: 'SATURN GAME',
       area: 'J (Japan), U (North America), E (Europe)',
       peripherals: 'J (Control pad), M (Mouse)',
@@ -43,14 +43,23 @@ describe('Saturn header', () => {
     expect(slice.mock.calls).toEqual([[0, 16], [16, 272]]);
   });
 
-  it('reports invalid magic, codes, and non-ASCII text', () => {
-    const bytes = fixture();
+  it('does not decode fields when the hardware ID is invalid', () => {
+    const bytes = fixture(256);
     bytes[15] = 0;
+    expect(parseSaturnHeader(bytes)).toEqual({
+      valid: false, magic: 'Unknown', maker: 'Unknown', product: 'Unknown',
+      version: 'Unknown', date: 'Unknown', device: 'Unknown', area: 'Unknown',
+      peripherals: 'Unknown', title: 'Unknown',
+    });
+  });
+
+  it('reports invalid codes and non-ASCII text in a valid header', () => {
+    const bytes = fixture();
     bytes[0x40] = 0x5a;
     bytes[0x50] = 0x5a;
     bytes[0x60] = 0x80;
     const result = parseSaturnHeader(bytes);
-    expect(result.magic).toBe('Unknown');
+    expect(result.valid).toBe(true);
     expect(result.area).toContain('Z (Unknown)');
     expect(result.peripherals).toContain('Z (Unknown)');
     expect(result.title).toBe('Unknown');

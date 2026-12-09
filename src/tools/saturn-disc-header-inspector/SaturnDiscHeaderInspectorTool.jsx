@@ -34,6 +34,9 @@ export default function SaturnDiscHeaderInspectorTool() {
       <label htmlFor="saturn-file">Select file</label>
       <input id="saturn-file" type="file" onChange={handleFile} />
       {error && <p className="saturn-error" role="alert">{error}</p>}
+      {header && !header.valid && (
+        <p className="saturn-error" role="alert">This is not a Sega Saturn disc header.</p>
+      )}
       {header && (
         <dl className="saturn-results">
           {Object.entries(LABELS).map(([key, label]) => (
