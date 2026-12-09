@@ -1,0 +1,14 @@
+.ws-inspector { max-width: 1000px; margin: auto; padding: 0 1.25rem 2rem; }
+.ws-drop, .ws-card { border: 1px solid var(--color-border); border-radius: var(--radius);
+  background: var(--color-surface); padding: 1rem; }
+.ws-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.ws-actions button { padding: .5rem 1rem; border: 1px solid var(--color-border);
+  border-radius: var(--radius); color: var(--color-text); background: var(--color-surface);
+  cursor: pointer; }
+.ws-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.ws-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .5rem; }
+.ws-card { display: flex; flex-direction: column; gap: .4rem; overflow-wrap: anywhere; }
+.ws-table { overflow-x: auto; }
+.ws-table table { border-collapse: collapse; }
+.ws-table th, .ws-table td { border: 1px solid var(--color-border); padding: .35rem .8rem;
+  text-align: left; font-family: monospace; }
