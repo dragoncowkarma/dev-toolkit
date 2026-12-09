@@ -3,6 +3,12 @@ import { inspectRom } from './msx-rom-header-inspector.utils.js';
 import './msx-rom-header-inspector.css';
 
 const hex = (value, width = 4) => `0x${value.toString(16).toUpperCase().padStart(width, '0')}`;
+const STATUS_LABELS = {
+  unknown: 'Unknown (incomplete entry point information)',
+  unusable: 'Unusable (no entry point)',
+  basic: 'BASIC-program ROM',
+  valid: 'Valid cartridge header',
+};
 
 /** Render an MSX ROM header inspection workspace.
  * @returns {React.JSX.Element} Inspector UI.
@@ -50,6 +56,7 @@ export default function MsxRomHeaderInspectorTool() {
                 header.signature ? 'matched' : 'not matched'}</p>
               {header.signature && (
                 <>
+                  <p role="status">Header status: {STATUS_LABELS[header.status]}</p>
                   <dl>
                     {Object.entries(header.pointers).map(([name, pointer]) => (
                       <div key={name}>
