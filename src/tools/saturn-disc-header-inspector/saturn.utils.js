@@ -38,9 +38,17 @@ export function parseSaturnHeader(bytes) {
   if (!bytes.length) throw new Error('The selected file is empty.');
   if (bytes.length < 256) throw new Error('The selected file must contain at least 256 bytes.');
   const magic = String.fromCharCode(...bytes.subarray(0, 16));
+  if (magic !== MAGIC) {
+    return {
+      valid: false, magic: 'Unknown', maker: 'Unknown', product: 'Unknown',
+      version: 'Unknown', date: 'Unknown', device: 'Unknown', area: 'Unknown',
+      peripherals: 'Unknown', title: 'Unknown',
+    };
+  }
   const date = field(bytes, 0x30, 8);
   return {
-    magic: magic === MAGIC ? MAGIC.trimEnd() : 'Unknown',
+    valid: true,
+    magic: MAGIC.trimEnd(),
     maker: field(bytes, 0x10, 16),
     product: field(bytes, 0x20, 10),
     version: field(bytes, 0x2a, 6),

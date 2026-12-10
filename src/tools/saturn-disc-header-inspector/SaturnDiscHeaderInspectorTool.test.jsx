@@ -19,4 +19,16 @@ describe('Saturn disc header inspector', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/empty/i);
     expect(screen.queryByText('MY GAME')).not.toBeInTheDocument();
   });
+
+  it('warns when a file is not a Saturn header without displaying its metadata', async () => {
+    render(<SaturnDiscHeaderInspectorTool />);
+    const bytes = new Uint8Array(256).fill(0x20);
+    bytes.set(new TextEncoder().encode('MY GAME'), 0x60);
+    fireEvent.change(screen.getByLabelText('Select file'), {
+      target: { files: [new File([bytes], 'invalid.bin')] },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not a Sega Saturn disc header/i);
+    expect(screen.queryByText('MY GAME')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Unknown')).toHaveLength(9);
+  });
 });
