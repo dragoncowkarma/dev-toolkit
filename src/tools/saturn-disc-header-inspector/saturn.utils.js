@@ -33,6 +33,10 @@ function validDate(value) {
   return month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
 }
 
+function hex32(value) {
+  return `0x${value.toString(16).padStart(8, '0')}`;
+}
+
 /** Parse a 256-byte Saturn IP.BIN header. */
 export function parseSaturnHeader(bytes) {
   if (!bytes.length) throw new Error('The selected file is empty.');
@@ -43,6 +47,8 @@ export function parseSaturnHeader(bytes) {
       valid: false, magic: 'Unknown', maker: 'Unknown', product: 'Unknown',
       version: 'Unknown', date: 'Unknown', device: 'Unknown', area: 'Unknown',
       discNumber: 'Unknown', discCount: 'Unknown', peripherals: 'Unknown', title: 'Unknown',
+      ipSize: 'Unknown', masterStack: 'Unknown', slaveStack: 'Unknown',
+      firstReadAddress: 'Unknown', firstReadSize: 'Unknown',
     };
   }
   const date = field(bytes, 0x30, 8);
@@ -51,6 +57,10 @@ export function parseSaturnHeader(bytes) {
   const discNumber = disc ? Number(disc[1]) : 0;
   const discCount = disc ? Number(disc[2]) : 0;
   const validDisc = discNumber >= 1 && discCount >= 1 && discNumber <= discCount;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ipSize = view.getUint32(0xe0, false);
+  // Accept up to 0x8000 bytes of IP data, in 0x800-byte sectors.
+  const validIpSize = ipSize > 0 && ipSize <= 0x8000 && ipSize % 0x800 === 0;
   return {
     valid: true,
     magic: MAGIC.trimEnd(),
@@ -64,6 +74,11 @@ export function parseSaturnHeader(bytes) {
     area: decodeCodes(field(bytes, 0x40, 16), AREAS),
     peripherals: decodeCodes(field(bytes, 0x50, 16), PERIPHERALS),
     title: field(bytes, 0x60, 112),
+    ipSize: validIpSize ? hex32(ipSize) : 'Unknown',
+    masterStack: hex32(view.getUint32(0xe4, false)),
+    slaveStack: hex32(view.getUint32(0xe8, false)),
+    firstReadAddress: hex32(view.getUint32(0xf0, false)),
+    firstReadSize: hex32(view.getUint32(0xf4, false)),
   };
 }
 
