@@ -9,11 +9,13 @@ describe('Saturn disc header inspector', () => {
     render(<SaturnDiscHeaderInspectorTool />);
     const bytes = new Uint8Array(256).fill(0x20);
     bytes.set(new TextEncoder().encode('SEGA SEGASATURN '));
+    bytes.set(new TextEncoder().encode('CD-2/4'), 0x38);
     bytes.set(new TextEncoder().encode('MY GAME'), 0x60);
     const input = screen.getByLabelText('Select file');
     fireEvent.change(input, { target: { files: [new File([bytes], 'game.bin')] } });
     expect(await screen.findByText('MY GAME')).toBeInTheDocument();
     expect(screen.getByText('Game title').closest('dl')).toBeInTheDocument();
+    expect(screen.getByText('Disc 2 of 4')).toBeInTheDocument();
 
     fireEvent.change(input, { target: { files: [new File([], 'empty.bin')] } });
     expect(await screen.findByRole('alert')).toHaveTextContent(/empty/i);
@@ -29,6 +31,6 @@ describe('Saturn disc header inspector', () => {
     });
     expect(await screen.findByRole('alert')).toHaveTextContent(/not a Sega Saturn disc header/i);
     expect(screen.queryByText('MY GAME')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Unknown')).toHaveLength(9);
+    expect(screen.getAllByText('Unknown')).toHaveLength(10);
   });
 });
