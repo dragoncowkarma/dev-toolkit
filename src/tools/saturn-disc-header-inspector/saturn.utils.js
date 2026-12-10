@@ -42,10 +42,15 @@ export function parseSaturnHeader(bytes) {
     return {
       valid: false, magic: 'Unknown', maker: 'Unknown', product: 'Unknown',
       version: 'Unknown', date: 'Unknown', device: 'Unknown', area: 'Unknown',
-      peripherals: 'Unknown', title: 'Unknown',
+      discNumber: 'Unknown', discCount: 'Unknown', peripherals: 'Unknown', title: 'Unknown',
     };
   }
   const date = field(bytes, 0x30, 8);
+  const device = field(bytes, 0x38, 8);
+  const disc = /^CD-(\d{1,2})\/(\d{1,2})$/.exec(device);
+  const discNumber = disc ? Number(disc[1]) : 0;
+  const discCount = disc ? Number(disc[2]) : 0;
+  const validDisc = discNumber >= 1 && discCount >= 1 && discNumber <= discCount;
   return {
     valid: true,
     magic: MAGIC.trimEnd(),
@@ -53,7 +58,9 @@ export function parseSaturnHeader(bytes) {
     product: field(bytes, 0x20, 10),
     version: field(bytes, 0x2a, 6),
     date: validDate(date) ? date : 'Unknown',
-    device: field(bytes, 0x38, 8),
+    device,
+    discNumber: validDisc ? discNumber : 'Unknown',
+    discCount: validDisc ? discCount : 'Unknown',
     area: decodeCodes(field(bytes, 0x40, 16), AREAS),
     peripherals: decodeCodes(field(bytes, 0x50, 16), PERIPHERALS),
     title: field(bytes, 0x60, 112),

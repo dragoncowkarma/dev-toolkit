@@ -24,6 +24,29 @@ function fixture(size = 2048, offset = 0) {
 
 describe('Saturn header', () => {
   it.each([
+    ['CD-1/1', 1, 1],
+    ['CD-2/4', 2, 4],
+    ['CD-10/12', 10, 12],
+    ['CD-3/2', 'Unknown', 'Unknown'],
+    ['CD-0/1', 'Unknown', 'Unknown'],
+    ['CD-1/0', 'Unknown', 'Unknown'],
+    ['DVD-1/1', 'Unknown', 'Unknown'],
+    ['CD-1/1X', 'Unknown', 'Unknown'],
+  ])('decodes device %s', (device, discNumber, discCount) => {
+    const bytes = fixture();
+    bytes.fill(0x20, 0x38, 0x40);
+    bytes.set(new TextEncoder().encode(device), 0x38);
+    expect(parseSaturnHeader(bytes)).toMatchObject({ device, discNumber, discCount });
+  });
+
+  it('accepts mixed trailing space and NUL padding in the device field', () => {
+    const bytes = fixture();
+    bytes[0x3e] = 0;
+    expect(parseSaturnHeader(bytes)).toMatchObject({
+      device: 'CD-1/1', discNumber: 1, discCount: 1,
+    });
+  });
+  it.each([
     ['19961122', '19961122'],
     ['19951399', 'Unknown'],
     ['19960001', 'Unknown'],
@@ -67,7 +90,7 @@ describe('Saturn header', () => {
     expect(parseSaturnHeader(bytes)).toEqual({
       valid: false, magic: 'Unknown', maker: 'Unknown', product: 'Unknown',
       version: 'Unknown', date: 'Unknown', device: 'Unknown', area: 'Unknown',
-      peripherals: 'Unknown', title: 'Unknown',
+      discNumber: 'Unknown', discCount: 'Unknown', peripherals: 'Unknown', title: 'Unknown',
     });
   });
 

@@ -5,7 +5,7 @@ import './saturn.css';
 const LABELS = {
   magic: 'System identifier', maker: 'Maker ID', product: 'Product number',
   version: 'Version', date: 'Release date (YYYYMMDD)', device: 'Device information',
-  area: 'Area symbols', peripherals: 'Peripheral codes', title: 'Game title',
+  disc: 'Disc', area: 'Area symbols', peripherals: 'Peripheral codes', title: 'Game title',
 };
 
 /** Render a local Saturn disc header inspector. */
@@ -42,7 +42,9 @@ export default function SaturnDiscHeaderInspectorTool() {
           {Object.entries(LABELS).map(([key, label]) => (
             <div key={key}>
               <dt>{label}</dt>
-              <dd>{header[key]}</dd>
+              <dd>{key === 'disc' && header.discNumber !== 'Unknown'
+                ? `Disc ${header.discNumber} of ${header.discCount}`
+                : key === 'disc' ? 'Unknown' : header[key]}</dd>
             </div>
           ))}
         </dl>
