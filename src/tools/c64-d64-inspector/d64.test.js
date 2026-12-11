@@ -141,10 +141,12 @@ describe('D64 parser', () => {
     bytes[first + 31] = 0x12;
     bytes[second + 2] = 1;
     nameAt(bytes, second + 5, 'NEXT', 16);
+    bytes[sectorOffset(1, 3) + 1] = 1;
     const result = inspectD64(bytes);
     expect(result.files).toHaveLength(2);
     expect(result.files[0]).toEqual({ name: 'HELLO', type: 'PRG', locked: true, closed: true,
-      startTrack: 1, startSector: 3, blocks: 0x1234, chainBlocks: 1, chainWarning: null });
+      startTrack: 1, startSector: 3, blocks: 0x1234, chainBlocks: 1, byteSize: 0,
+      chainWarning: null });
     expect(result.files[1]).toMatchObject({ name: 'NEXT', type: 'SEQ', closed: false });
     expect(result.directoryWarning).toBe('');
   });
@@ -156,10 +158,11 @@ describe('D64 parser', () => {
     bytes[entry + 3] = 1;
     bytes[entry + 4] = 0;
     bytes[entry + 30] = 2;
+    bytes[sectorOffset(1, 1) + 1] = 42;
     bytes[sectorOffset(1, 0)] = 1;
     bytes[sectorOffset(1, 0) + 1] = 1;
     expect(inspectD64(bytes).files[0]).toMatchObject({
-      blocks: 2, chainBlocks: 2, chainWarning: null,
+      blocks: 2, chainBlocks: 2, byteSize: 295, chainWarning: null,
     });
     bytes[entry + 30] = 3;
     expect(inspectD64(bytes).files[0]).toMatchObject({
@@ -196,6 +199,7 @@ describe('D64 parser', () => {
     bytes[entry + 0x16] = 1;
     bytes[entry + 0x17] = 80;
     bytes[entry + 0x18] = 6;
+    bytes[sectorOffset(1, 0) + 1] = 1;
     const file = inspectD64(bytes).files[0];
     expect(file).toMatchObject({ type: 'REL', chainBlocks: 1, chainWarning: null,
       sideSectorTrack: 2, sideSectorSector: 1, recordLength: 80,
@@ -318,8 +322,42 @@ describe('D64 parser', () => {
     bytes[index + 5] = 255;
     bytes[sectorOffset(1, 2)] = 1;
     bytes[sectorOffset(1, 2) + 1] = 3;
+    bytes[sectorOffset(1, 3) + 1] = 10;
+    bytes[index + 1] = 1;
     return bytes;
   }
+
+  it('validates final byte counts and allows a single empty block', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    bytes[entry + 2] = 0x82;
+    bytes[entry + 3] = 1;
+    const first = sectorOffset(1, 0);
+    bytes[first + 1] = 255;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ byteSize: 254, chainWarning: null });
+    bytes[first + 1] = 1;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ byteSize: 0, chainWarning: null });
+    bytes[first + 1] = 0;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ byteSize: null,
+      chainWarning: 'Invalid final sector byte count 0 at 1/0.' });
+    bytes[first] = 1;
+    bytes[first + 1] = 1;
+    bytes[sectorOffset(1, 1) + 1] = 1;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ byteSize: null,
+      chainWarning: 'Invalid final sector byte count 1 at 1/1.' });
+  });
+
+  it('sums VLIR record sizes and rejects a record with an invalid final count', () => {
+    const bytes = vlirDisk();
+    const index = sectorOffset(1, 0);
+    bytes[index + 4] = 1;
+    bytes[index + 5] = 4;
+    bytes[sectorOffset(1, 4) + 1] = 21;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ byteSize: 283, chainWarning: null });
+    bytes[sectorOffset(1, 4) + 1] = 0;
+    expect(inspectD64(bytes).files[0]).toMatchObject({ byteSize: null,
+      chainWarning: 'VLIR record 1: Invalid final sector byte count 0 at 1/4.' });
+  });
 
   it('counts VLIR index, info and record sectors and checks their allocation', () => {
     const bytes = vlirDisk();
@@ -477,6 +515,8 @@ describe('BAM orphan detection', () => {
     bytes[sectorOffset(3, 0) + 2] = 5;
     bytes[sectorOffset(5, 0)] = 5;
     bytes[sectorOffset(5, 0) + 1] = 1;
+    bytes[sectorOffset(1, 0) + 1] = 1;
+    bytes[sectorOffset(5, 1) + 1] = 2;
     for (const [track, sector] of [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [5, 1]]) {
       allocate(bytes, track, sector);
     }
