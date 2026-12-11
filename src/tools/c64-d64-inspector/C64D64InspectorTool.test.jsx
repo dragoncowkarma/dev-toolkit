@@ -124,6 +124,7 @@ it('shows warnings for mismatched and broken file chains', async () => {
   bytes[entry + 2] = 0x82;
   bytes[entry + 3] = 1;
   bytes[entry + 30] = 2;
+  bytes[sectorOffset(1, 0) + 1] = 2;
   bytes[entry + 34] = 0x82;
   bytes[entry + 35] = 2;
   bytes[entry + 37] = 65;

@@ -111,7 +111,7 @@ export default function C64D64InspectorTool() {
         {result.files.length === 0 ? <p>No directory entries.</p> : <div className="d64-table">
           <table>
             <thead><tr><th>Name</th><th>Type</th><th>Flags</th><th>Start T/S</th>
-              <th>GEOS type</th><th>GEOS structure</th><th>Blocks</th></tr></thead>
+              <th>GEOS type</th><th>GEOS structure</th><th>Blocks</th><th>Bytes</th></tr></thead>
             <tbody>{result.files.map((file, index) => <tr key={index}>
               <td>{file.name}</td><td>{file.type}</td>
               <td>{file.closed ? 'Closed' : 'Open'}{file.locked ? ', locked' : ''}</td>
@@ -138,7 +138,7 @@ export default function C64D64InspectorTool() {
                       `directory declares ${file.blocks}.`}
                   </p>
                 )}
-              </td>
+              </td><td>{file.byteSize ?? '—'}</td>
             </tr>)}</tbody>
           </table>
         </div>}

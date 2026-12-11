@@ -65,7 +65,7 @@ function inspectHeader(bytes, bam) {
   });
 }
 
-function inspectChain(bytes, tracks, startTrack, startSector, visitSector) {
+function inspectChain(bytes, tracks, startTrack, startSector, visitSector, countBytes = true) {
   const visited = new Set();
   const sectorLimit = (tracks === 35 ? 174848 : 196608) / 256;
   let track = startTrack;
@@ -75,25 +75,40 @@ function inspectChain(bytes, tracks, startTrack, startSector, visitSector) {
     try {
       offset = sectorOffset(track, sector, tracks);
     } catch {
-      return { chainBlocks: null, chainWarning: `Invalid file link ${track}/${sector}.` };
+      return { chainBlocks: null, byteSize: null,
+        chainWarning: `Invalid file link ${track}/${sector}.` };
     }
     if (visited.has(offset)) {
-      return { chainBlocks: null, chainWarning: `File chain loop at ${track}/${sector}.` };
+      return { chainBlocks: null, byteSize: null,
+        chainWarning: `File chain loop at ${track}/${sector}.` };
     }
     if (visited.size >= sectorLimit) {
-      return { chainBlocks: null, chainWarning: 'File chain exceeds the image sector count.' };
+      return { chainBlocks: null, byteSize: null,
+        chainWarning: 'File chain exceeds the image sector count.' };
     }
     visited.add(offset);
     visitSector(track, sector);
-    track = bytes[offset];
-    sector = bytes[offset + 1];
+    const nextTrack = bytes[offset];
+    const nextSector = bytes[offset + 1];
+    if (nextTrack === 0 && countBytes) {
+      // Index 1 represents an empty file only when its chain has exactly one block.
+      if (nextSector < 2 && !(nextSector === 1 && visited.size === 1)) {
+        return { chainBlocks: visited.size, byteSize: null,
+          chainWarning: `Invalid final sector byte count ${nextSector} at ${track}/${sector}.` };
+      }
+      return { chainBlocks: visited.size, byteSize: (visited.size - 1) * 254 + nextSector - 1,
+        chainWarning: null };
+    }
+    track = nextTrack;
+    sector = nextSector;
   }
-  return { chainBlocks: visited.size, chainWarning: null };
+  return { chainBlocks: visited.size, byteSize: countBytes ? null : undefined, chainWarning: null };
 }
 
 function inspectGeos(bytes, tracks, file, visitSector) {
   const warnings = [];
   let blocks = 0;
+  let byteSize = 0;
   const visitBlock = (track, sector, label) => {
     try {
       const offset = sectorOffset(track, sector, tracks);
@@ -120,17 +135,25 @@ function inspectGeos(bytes, tracks, file, visitSector) {
         }
         const chain = inspectChain(bytes, tracks, track, sector, visitSector);
         if (chain.chainWarning) warnings.push(`VLIR record ${record}: ${chain.chainWarning}`);
-        else blocks += chain.chainBlocks;
+        else {
+          blocks += chain.chainBlocks;
+          byteSize += chain.byteSize;
+        }
       }
     }
   } else if (file.geos.structure === 0) {
     const chain = inspectChain(bytes, tracks, file.startTrack, file.startSector, visitSector);
     if (chain.chainWarning) warnings.push(chain.chainWarning);
-    else blocks += chain.chainBlocks;
+    else {
+      blocks += chain.chainBlocks;
+      byteSize = chain.byteSize;
+    }
   } else {
     warnings.push(`Unknown GEOS structure ${file.geos.structure}.`);
   }
-  return { chainBlocks: warnings.length ? null : blocks, chainWarning: warnings.join(' ') || null };
+  return { chainBlocks: warnings.length ? null : blocks,
+    byteSize: warnings.length ? null : byteSize,
+    chainWarning: warnings.join(' ') || null };
 }
 
 /** Inspect a D64 image and its optional trailing sector error bytes. */
@@ -250,7 +273,9 @@ export function inspectD64(input) {
         const sideChain = file.sideSectorTrack === 0
           ? { chainBlocks: null, chainWarning: 'Invalid side-sector link 0/' +
               `${file.sideSectorSector}.` }
-          : inspectChain(bytes, tracks, file.sideSectorTrack, file.sideSectorSector, recordSector);
+          : inspectChain(
+            bytes, tracks, file.sideSectorTrack, file.sideSectorSector, recordSector, false,
+          );
         if (sideChain.chainWarning) ownershipIncomplete = true;
         file.sideSectorBlocks = sideChain.chainBlocks;
         file.sideSectorWarning = sideChain.chainWarning
