@@ -174,6 +174,8 @@ export function inspectD64(input) {
     entry.track === 18 ? sum : sum + entry.free
   ), 0);
   const files = [];
+  const directoryWarnings = [];
+  const namesByType = new Map();
   const sectorOwners = new Map();
   const visited = new Set();
   let ownershipIncomplete = badSectors.length > 0;
@@ -202,11 +204,24 @@ export function inspectD64(input) {
       const entry = offset + index * 32;
       const type = bytes[entry + 2];
       if (type === 0) continue;
+      const typeCode = type & 0x0f;
+      const entryIndex = files.length;
+      const nameBytes = bytes.subarray(entry + 5, entry + 21);
+      const nameKey = `${typeCode}:${Array.from(nameBytes).join(',')}`;
+      const previousIndexes = namesByType.get(nameKey) ?? [];
+      for (const previousIndex of previousIndexes) {
+        directoryWarnings.push({ kind: 'duplicate', indexes: [previousIndex, entryIndex] });
+      }
+      previousIndexes.push(entryIndex);
+      namesByType.set(nameKey, previousIndexes);
+      if (typeCode > 4) {
+        directoryWarnings.push({ kind: 'unknownType', index: entryIndex, code: typeCode });
+      }
       const file = {
         type: FILE_TYPES[type & 7] ?? `Unknown (${type & 7})`,
         locked: Boolean(type & 0x40), closed: Boolean(type & 0x80),
         startTrack: bytes[entry + 3], startSector: bytes[entry + 4],
-        name: petscii(bytes.subarray(entry + 5, entry + 21)),
+        name: petscii(nameBytes),
         blocks: bytes[entry + 30] | (bytes[entry + 31] << 8),
       };
       const geosType = bytes[entry + 24];
@@ -273,7 +288,7 @@ export function inspectD64(input) {
     id: petscii(bytes.subarray(bam + 0xa2, bam + 0xa4)),
     dosType: petscii(bytes.subarray(bam + 0xa5, bam + 0xa7)),
     freeBlocks, totalFree, bamMismatches, bamWarning, headerWarnings: inspectHeader(bytes, bam),
-    files, directoryWarning,
+    files, directoryWarning, directoryWarnings,
     crossLinkedSectors, freeChainSectors, orphanSectors, ownershipIncomplete,
   };
 }

@@ -18,6 +18,42 @@ function nameAt(bytes, offset, name, length) {
 }
 
 describe('D64 parser', () => {
+  it('reports duplicate raw PETSCII names and types across directory sectors', () => {
+    const bytes = disk();
+    const first = sectorOffset(18, 1);
+    const second = sectorOffset(18, 2);
+    bytes.set([18, 2], first);
+    bytes[first + 2] = 0x82;
+    nameAt(bytes, first + 5, 'SAME', 16);
+    bytes[second + 2] = 0xc2;
+    nameAt(bytes, second + 5, 'SAME', 16);
+    bytes[second + 34] = 0x81;
+    nameAt(bytes, second + 37, 'SAME', 16);
+    bytes[second + 66] = 0x82;
+    nameAt(bytes, second + 69, 'SAME', 16);
+    bytes[second + 69] = 0xd3; // Renders as S, but is a different PETSCII byte.
+    expect(inspectD64(bytes).directoryWarnings).toEqual([
+      { kind: 'duplicate', indexes: [0, 1] },
+    ]);
+  });
+
+  it('reports all unknown low-nibble type codes without rejecting the image', () => {
+    const bytes = disk();
+    const entry = sectorOffset(18, 1);
+    for (let code = 5; code <= 15; code += 1) {
+      const sector = code < 13 ? entry : sectorOffset(18, 2);
+      const slot = code < 13 ? code - 5 : code - 13;
+      bytes[sector + slot * 32 + 2] = 0x80 | code;
+      bytes[sector + slot * 32 + 5] = code;
+    }
+    bytes.set([18, 2], entry);
+    const result = inspectD64(bytes);
+    expect(result.files).toHaveLength(11);
+    expect(result.directoryWarnings).toEqual(Array.from({ length: 11 }, (_, index) => ({
+      kind: 'unknownType', index, code: index + 5,
+    })));
+  });
+
   it('accepts valid headers and extended BAM data on 40-track images', () => {
     expect(inspectD64(disk()).headerWarnings).toEqual([]);
     const bytes = disk(196608);

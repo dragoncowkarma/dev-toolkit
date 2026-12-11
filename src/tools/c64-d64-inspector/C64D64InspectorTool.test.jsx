@@ -5,6 +5,25 @@ import { sectorOffset } from './d64.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('renders duplicate and unknown type directory warnings as alerts', async () => {
+  const bytes = disk();
+  const entry = sectorOffset(18, 1);
+  bytes[entry + 2] = 0x82;
+  bytes[entry + 34] = 0xc2;
+  bytes[entry + 66] = 0x8f;
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  const duplicate = await screen.findByText(
+    'Duplicate name and type at directory entry indexes 0 and 1.',
+  );
+  expect(duplicate).toHaveAttribute('role', 'alert');
+  expect(duplicate).toHaveClass('d64-error');
+  expect(screen.getByText('Unknown file type code 15 at directory entry index 2.'))
+    .toHaveAttribute('role', 'alert');
+});
+
 function disk() {
   const bytes = new Uint8Array(174848);
   const bam = sectorOffset(18, 0);
@@ -107,6 +126,7 @@ it('shows warnings for mismatched and broken file chains', async () => {
   bytes[entry + 30] = 2;
   bytes[entry + 34] = 0x82;
   bytes[entry + 35] = 2;
+  bytes[entry + 37] = 65;
   bytes[sectorOffset(2, 0)] = 36;
   render(<C64D64InspectorTool />);
   fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
