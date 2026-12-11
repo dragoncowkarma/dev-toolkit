@@ -111,7 +111,8 @@ export default function C64D64InspectorTool() {
         {result.files.length === 0 ? <p>No directory entries.</p> : <div className="d64-table">
           <table>
             <thead><tr><th>Name</th><th>Type</th><th>Flags</th><th>Start T/S</th>
-              <th>GEOS type</th><th>GEOS structure</th><th>Blocks</th><th>Bytes</th></tr></thead>
+              <th>GEOS type</th><th>GEOS structure</th><th>Blocks</th><th>Bytes</th>
+              <th>Load address</th></tr></thead>
             <tbody>{result.files.map((file, index) => <tr key={index}>
               <td>{file.name}</td><td>{file.type}</td>
               <td>{file.closed ? 'Closed' : 'Open'}{file.locked ? ', locked' : ''}</td>
@@ -139,6 +140,9 @@ export default function C64D64InspectorTool() {
                   </p>
                 )}
               </td><td>{file.byteSize ?? '—'}</td>
+              <td>{file.loadAddress === null ? 'unknown' :
+                `$${file.loadAddress.toString(16).padStart(4, '0').toUpperCase()}${
+                  file.loadAddress === 0x0801 ? ' (BASIC start)' : ''}`}</td>
             </tr>)}</tbody>
           </table>
         </div>}
