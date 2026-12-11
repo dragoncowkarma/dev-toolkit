@@ -89,6 +89,15 @@ export default function C64D64InspectorTool() {
         {result.directoryWarning && <p className="d64-error" role="alert">
           {result.directoryWarning}
         </p>}
+        {result.directoryWarnings.map((warning) => (
+          <p className="d64-error" role="alert" key={warning.kind === 'duplicate'
+            ? `duplicate-${warning.indexes.join('-')}` : `type-${warning.index}`}>
+            {warning.kind === 'duplicate'
+              ? 'Duplicate name and type at directory entry indexes ' +
+                `${warning.indexes.join(' and ')}.`
+              : `Unknown file type code ${warning.code} at directory entry index ${warning.index}.`}
+          </p>
+        ))}
         {result.crossLinkedSectors.map(({ track, sector, files }) => (
           <p className="d64-error" role="alert" key={`cross-${track}/${sector}`}>
             Cross-linked sector {track}/{sector}: {files.join(', ')}.
