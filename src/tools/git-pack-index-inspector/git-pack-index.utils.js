@@ -1,7 +1,8 @@
 const MAGIC = 0xff744f63;
 const FANOUT_BYTES = 256 * 4;
 const TRAILER_BYTES = 40;
-const MAX_ENTRIES = 1000;
+/** Maximum number of entries the inspector will decode for display. */
+export const MAX_ENTRIES = 1000;
 
 function hex(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -85,7 +86,9 @@ export async function parsePackIndex(buffer, limit = 100) {
     const packChecksum = hex(new Uint8Array(buffer, size - 40, 20));
     const indexChecksum = hex(new Uint8Array(buffer, size - 20, 20));
     if (!globalThis.crypto?.subtle) throw new Error('Web Crypto SHA-1 is unavailable.');
-    const digest = await globalThis.crypto.subtle.digest('SHA-1', buffer.slice(0, size - 20));
+    // Hash a zero-copy view so large indexes are not duplicated in memory.
+    const hashed = new Uint8Array(buffer, 0, size - 20);
+    const digest = await globalThis.crypto.subtle.digest('SHA-1', hashed);
     return {
       version: isV2 ? 2 : 1, fanout, count, entries, packChecksum, indexChecksum,
       checksumValid: hex(new Uint8Array(digest)) === indexChecksum,
