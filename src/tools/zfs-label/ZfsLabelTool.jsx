@@ -9,13 +9,18 @@ export default function ZfsLabelTool() {
   const [error, setError] = useState('');
   const request = useRef(0);
 
-  function inspect(bytes) {
+  async function inspect(bytes, id) {
     try {
-      setResult(parseLabel(bytes));
-      setError('');
+      const parsed = await parseLabel(bytes);
+      if (request.current === id) {
+        setResult(parsed);
+        setError('');
+      }
     } catch (err) {
-      setResult(null);
-      setError(err.message);
+      if (request.current === id) {
+        setResult(null);
+        setError(err.message);
+      }
     }
   }
 
@@ -27,16 +32,18 @@ export default function ZfsLabelTool() {
     setError('');
     try {
       const bytes = await readLabelFile(file);
-      if (request.current === id) inspect(bytes);
+      if (request.current === id) await inspect(bytes, id);
     } catch (err) {
       if (request.current === id) setError(err.message);
     }
   }
 
-  function handleHex() {
-    request.current += 1;
+  async function handleHex() {
+    const id = ++request.current;
+    setResult(null);
+    setError('');
     try {
-      inspect(parseHex(input));
+      await inspect(parseHex(input), id);
     } catch (err) {
       setResult(null);
       setError(err.message);
@@ -66,6 +73,13 @@ export default function ZfsLabelTool() {
         {result.uberblock ? <dl>{Object.entries(result.uberblock).map(([key, value]) => (
           <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
         ))}</dl> : <p>No valid uberblock found.</p>}
+        <h2>Uberblock slot checksums</h2>
+        <table>
+          <thead><tr><th scope="col">Offset (bytes)</th><th scope="col">Checksum</th></tr></thead>
+          <tbody>{result.slots.map(({ offset, checksum }) => (
+            <tr key={offset}><td>{offset}</td><td>{checksum}</td></tr>
+          ))}</tbody>
+        </table>
       </>}
     </section>
   );
