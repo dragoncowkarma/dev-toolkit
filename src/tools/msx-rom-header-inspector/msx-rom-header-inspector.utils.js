@@ -24,7 +24,14 @@ export function parseHeader(bytes, offset) {
     ? Array.from({ length: 6 }, (_, index) => bytes[10 + index] ?? null) : null;
   const reservedZero = reserved === null || reserved.includes(null)
     ? null : reserved.every((byte) => byte === 0);
-  return { offset, signature, pointers, reserved, reservedZero };
+  const values = POINTER_NAMES.map((name) => pointers[name].value);
+  let status = 'unknown';
+  if (signature && values.every((value) => value !== null)) {
+    if (values.every((value) => value === 0)) status = 'unusable';
+    else if (values.slice(0, 3).every((value) => value === 0)) status = 'basic';
+    else status = 'valid';
+  }
+  return { offset, signature, pointers, reserved, reservedZero, status };
 }
 
 function readSlice(blob) {
