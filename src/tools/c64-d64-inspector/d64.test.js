@@ -182,9 +182,33 @@ describe('D64 parser', () => {
     expect(result.files).toHaveLength(2);
     expect(result.files[0]).toEqual({ name: 'HELLO', type: 'PRG', locked: true, closed: true,
       startTrack: 1, startSector: 3, blocks: 0x1234, chainBlocks: 1, byteSize: 0,
-      chainWarning: null });
+      chainWarning: null, loadAddress: null });
     expect(result.files[1]).toMatchObject({ name: 'NEXT', type: 'SEQ', closed: false });
     expect(result.directoryWarning).toBe('');
+  });
+
+  it('reads PRG load addresses only from valid readable data', () => {
+    const bytes = disk(175531);
+    bytes.fill(1, 174848);
+    const directory = sectorOffset(18, 1);
+    for (let index = 0; index < 6; index += 1) {
+      const entry = directory + index * 32;
+      bytes[entry + 2] = index === 2 ? 0x81 : 0x82;
+      bytes[entry + 3] = 1;
+      bytes[entry + 4] = index === 3 ? 21 : index;
+      const sector = sectorOffset(1, index);
+      bytes.set([0, index === 4 ? 2 : 3, 1, 8], sector);
+    }
+    bytes.set([0, 0xc0], sectorOffset(1, 1) + 2);
+    bytes[174848 + 5] = 4;
+    const files = inspectD64(bytes).files;
+    expect(files.map((file) => file.loadAddress)).toEqual([0x0801, 0xc000, null, null, null, null]);
+    expect(files[4].byteSize).toBe(1);
+    expect(files[3].byteSize).toBeNull();
+  });
+
+  it('does not interpret a GEOS VLIR index as a PRG load address', () => {
+    expect(inspectD64(vlirDisk()).files[0]).toMatchObject({ loadAddress: null });
   });
 
   it('counts complete file chains independently of declared blocks', () => {

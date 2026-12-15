@@ -35,6 +35,19 @@ function disk() {
   return bytes;
 }
 
+it('renders PRG load addresses in the directory', async () => {
+  const bytes = disk();
+  const entry = sectorOffset(18, 1);
+  bytes.set([0x82, 1, 0], entry + 2);
+  bytes.set([0, 3, 1, 8], sectorOffset(1, 0));
+  render(<C64D64InspectorTool />);
+  fireEvent.change(screen.getByLabelText('Choose a D64 image'), {
+    target: { files: [new File([bytes], 'disk.d64')] },
+  });
+  expect(await screen.findByRole('columnheader', { name: 'Load address' })).toBeInTheDocument();
+  expect(screen.getByText('$0801 (BASIC start)')).toBeInTheDocument();
+});
+
 it('renders a header warning with observed and expected values', async () => {
   const bytes = disk();
   bytes[sectorOffset(18, 0) + 2] = 0x42;

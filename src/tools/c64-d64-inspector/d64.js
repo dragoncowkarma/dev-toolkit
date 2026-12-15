@@ -264,6 +264,15 @@ export function inspectD64(input) {
       Object.assign(file, file.geos
         ? inspectGeos(bytes, tracks, file, recordSector)
         : inspectChain(bytes, tracks, file.startTrack, file.startSector, recordSector));
+      file.loadAddress = null;
+      if (typeCode === 2 && file.byteSize >= 2 && file.startTrack !== 0 &&
+          (!file.geos || file.geos.structure === 0) &&
+          !badSectors.some(({ track, sector }) => (
+            track === file.startTrack && sector === file.startSector
+          ))) {
+        const data = sectorOffset(file.startTrack, file.startSector, tracks);
+        file.loadAddress = bytes[data + 2] | (bytes[data + 3] << 8);
+      }
       if (file.chainWarning || (type & 7) > 4) ownershipIncomplete = true;
       if (file.type === 'REL') {
         file.sideSectorTrack = bytes[entry + 0x15];
