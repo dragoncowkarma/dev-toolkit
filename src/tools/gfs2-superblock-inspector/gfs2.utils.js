@@ -22,7 +22,15 @@ export function parseSuperblock(buffer) {
     byte.toString(16).padStart(2, '0')).join('');
   const blockSize = view.getUint32(36);
   const blockSizeShift = view.getUint32(40);
+  const format = view.getUint32(24);
+  const multiformat = view.getUint32(28);
   const warnings = {};
+  if (format !== 1801 && format !== 1802) {
+    warnings.format = 'Unknown filesystem format.';
+  }
+  if (multiformat !== 1900) {
+    warnings.multiformat = 'Unknown multihost format.';
+  }
   if (blockSize < 512 || blockSize > 65536 || !Number.isInteger(Math.log2(blockSize)) ||
       blockSize !== 2 ** blockSizeShift) {
     warnings.blockSize = 'Inconsistent block size: expected a power of two from 512 to ' +
@@ -30,8 +38,8 @@ export function parseSuperblock(buffer) {
   }
   return {
     metadataFormat: view.getUint32(16),
-    format: view.getUint32(24),
-    multiformat: view.getUint32(28),
+    format,
+    multiformat,
     blockSize,
     blockSizeShift,
     warnings,

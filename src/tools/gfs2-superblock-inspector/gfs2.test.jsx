@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Tool from './Gfs2SuperblockInspectorTool.jsx';
 import { createSample, parseSuperblock, readSuperblock } from './gfs2.utils.js';
@@ -16,6 +16,46 @@ describe('GFS2 superblock inspector', () => {
       lockProtocol: 'lock_dlm', lockTable: 'cluster:example',
       uuid: '12345678-1234-5678-9abc-def012345678',
     });
+  });
+
+  it.each([1801, 1802])('accepts filesystem format %i and multihost format 1900', (format) => {
+    const sample = createSample();
+    new DataView(sample).setUint32(24, format);
+    expect(parseSuperblock(sample).warnings).toEqual({});
+  });
+
+  it.each([
+    [0, 1900, 'format'],
+    [1803, 1900, 'format'],
+    [1802, 0, 'multiformat'],
+    [1802, 1901, 'multiformat'],
+  ])('warns for unknown formats %i and %i', (format, multiformat, field) => {
+    const sample = createSample();
+    const view = new DataView(sample);
+    view.setUint32(24, format);
+    view.setUint32(28, multiformat);
+    const result = parseSuperblock(sample);
+    expect(result).toMatchObject({ format, multiformat });
+    expect(Object.keys(result.warnings)).toEqual([field]);
+    expect(result.warnings[field]).toMatch(/Unknown .* format/);
+  });
+
+  it('shows both unknown format warnings next to their values', async () => {
+    const sample = createSample();
+    const view = new DataView(sample);
+    view.setUint32(24, 1803);
+    view.setUint32(28, 1901);
+    const file = new File([new Uint8Array(65536), sample], 'unknown.img');
+    const { unmount } = render(<Tool />);
+    fireEvent.change(screen.getByLabelText('Disk image'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByText(/Unknown filesystem format/)).toBeInTheDocument());
+    const filesystem = screen.getByText('Filesystem format').nextElementSibling;
+    const multihost = screen.getByText('Multihost format').nextElementSibling;
+    expect(filesystem).toHaveTextContent('1803');
+    expect(within(filesystem).getByText(/Warning: Unknown filesystem format/)).toBeInTheDocument();
+    expect(multihost).toHaveTextContent('1901');
+    expect(within(multihost).getByText(/Warning: Unknown multihost format/)).toBeInTheDocument();
+    unmount();
   });
 
   it.each([
