@@ -1,11 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { parseLuksHeader } from './luks.utils.js';
+import { MAX_LUKS2_HEADER_SIZE, parseLuks2Metadata, parseLuksHeader } from './luks.utils.js';
 import './luks.css';
+
+function entries(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : [];
+}
+
+function MetadataTable({ title, rows, columns }) {
+  return (
+    <div className="luks-table-wrap">
+      <h3>{title}</h3>
+      <table>
+        <thead><tr>{columns.map(([label]) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{rows.map(([id, item]) => (
+          <tr key={id}>{columns.map(([label, get]) => (
+            <td key={label}>{String(get(id, item) ?? '—')}</td>
+          ))}</tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
 
 /** Render the local LUKS header inspector. */
 export default function LuksHeaderInspector() {
   const [header, setHeader] = useState(null);
   const [error, setError] = useState('');
+  const [metadata, setMetadata] = useState(null);
+  const [metadataError, setMetadataError] = useState('');
   const [fileName, setFileName] = useState('');
   const inputRef = useRef(null);
   const requestRef = useRef(0);
@@ -16,6 +38,8 @@ export default function LuksHeaderInspector() {
     requestRef.current += 1;
     setHeader(null);
     setError('');
+    setMetadata(null);
+    setMetadataError('');
     setFileName('');
     if (inputRef.current) inputRef.current.value = '';
   }
@@ -25,6 +49,8 @@ export default function LuksHeaderInspector() {
     const file = event.target.files?.[0];
     setHeader(null);
     setError('');
+    setMetadata(null);
+    setMetadataError('');
     setFileName(file?.name || '');
     if (!file) return;
     const reader = new FileReader();
@@ -32,10 +58,14 @@ export default function LuksHeaderInspector() {
       if (request !== requestRef.current) return;
       try {
         const result = parseLuksHeader(reader.result);
-        if (result.version === 2 && result.headerSize > BigInt(file.size)) {
-          throw new Error('LUKS2 header is truncated.');
-        }
         setHeader(result);
+        if (result.version === 2) {
+          try {
+            setMetadata(parseLuks2Metadata(reader.result, result.headerSize));
+          } catch (err) {
+            setMetadataError(err.message);
+          }
+        }
       } catch (err) {
         setError(err.message);
       }
@@ -43,7 +73,7 @@ export default function LuksHeaderInspector() {
     reader.onerror = () => {
       if (request === requestRef.current) setError('Unable to read the selected file.');
     };
-    reader.readAsArrayBuffer(file.slice(0, 4096));
+    reader.readAsArrayBuffer(file.slice(0, MAX_LUKS2_HEADER_SIZE));
   }
 
   const fields = header && (header.version === 1 ? [
@@ -76,6 +106,26 @@ export default function LuksHeaderInspector() {
               <div key={label}><dt>{label}</dt><dd>{String(value) || '—'}</dd></div>
             ))}
           </dl>
+          {metadataError && <p className="luks-error" role="alert">{metadataError}</p>}
+          {header.version === 2 && metadata && (
+            <>
+              <MetadataTable title="Keyslots" rows={entries(metadata.keyslots)} columns={[
+                ['ID', id => id], ['Type', (_, item) => item?.type],
+                ['Key size', (_, item) => item?.key_size],
+                ['Area offset', (_, item) => item?.area?.offset],
+                ['Area size', (_, item) => item?.area?.size],
+                ['KDF type', (_, item) => item?.kdf?.type],
+              ]} />
+              <MetadataTable title="Segments" rows={entries(metadata.segments)} columns={[
+                ['ID', id => id], ['Type', (_, item) => item?.type],
+                ['Offset', (_, item) => item?.offset], ['Size', (_, item) => item?.size],
+                ['Encryption', (_, item) => item?.encryption],
+                ['Sector size', (_, item) => item?.sector_size],
+              ]} />
+              <p>Digests: {entries(metadata.digests).length}</p>
+              <p>Tokens: {entries(metadata.tokens).length}</p>
+            </>
+          )}
         </div>
       )}
     </section>
