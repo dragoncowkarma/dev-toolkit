@@ -6,6 +6,8 @@ const LABELS = {
   magic: 'System identifier', maker: 'Maker ID', product: 'Product number',
   version: 'Version', date: 'Release date (YYYYMMDD)', device: 'Device information',
   disc: 'Disc', area: 'Area symbols', peripherals: 'Peripheral codes', title: 'Game title',
+  ipSize: 'IP size', masterStack: 'Master stack', slaveStack: 'Slave stack',
+  firstReadAddress: '1st read address', firstReadSize: '1st read size',
 };
 
 /** Render a local Saturn disc header inspector. */

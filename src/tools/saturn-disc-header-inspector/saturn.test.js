@@ -23,6 +23,30 @@ function fixture(size = 2048, offset = 0) {
 }
 
 describe('Saturn header', () => {
+  it('decodes big-endian boot fields from a header view', () => {
+    const bytes = fixture(272, 16).subarray(16);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    [[0xe0, 0x8000], [0xe4, 0x06001234], [0xe8, 0xfedcba98],
+      [0xf0, 0x06004000], [0xf4, 0x12345678]].forEach(([offset, value]) => {
+      view.setUint32(offset, value, false);
+    });
+    expect(parseSaturnHeader(bytes)).toMatchObject({
+      ipSize: '0x00008000', masterStack: '0x06001234', slaveStack: '0xfedcba98',
+      firstReadAddress: '0x06004000', firstReadSize: '0x12345678',
+    });
+  });
+
+  it.each([0, 1, 0x801, 0x8800, 0xffffffff])('rejects invalid IP size %i', (size) => {
+    const bytes = fixture();
+    new DataView(bytes.buffer).setUint32(0xe0, size, false);
+    expect(parseSaturnHeader(bytes).ipSize).toBe('Unknown');
+  });
+
+  it('accepts the smallest IP size', () => {
+    const bytes = fixture();
+    new DataView(bytes.buffer).setUint32(0xe0, 0x800, false);
+    expect(parseSaturnHeader(bytes).ipSize).toBe('0x00000800');
+  });
   it.each([
     ['CD-1/1', 1, 1],
     ['CD-2/4', 2, 4],
@@ -91,6 +115,8 @@ describe('Saturn header', () => {
       valid: false, magic: 'Unknown', maker: 'Unknown', product: 'Unknown',
       version: 'Unknown', date: 'Unknown', device: 'Unknown', area: 'Unknown',
       discNumber: 'Unknown', discCount: 'Unknown', peripherals: 'Unknown', title: 'Unknown',
+      ipSize: 'Unknown', masterStack: 'Unknown', slaveStack: 'Unknown',
+      firstReadAddress: 'Unknown', firstReadSize: 'Unknown',
     });
   });
 
